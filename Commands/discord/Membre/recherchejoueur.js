@@ -11,7 +11,7 @@ module.exports.runSlash = async(client, interaction) => {
     listeJoueur.push(interaction.user.id);
 
     const embedRechercheJoueur = new EmbedBuilder()
-    .setAuthor( {name: "Bot by flojucv", iconURL: "https://cdn.discordapp.com/attachments/881093953036881940/881094182897324062/logo.png", url: "https://discord.gg/p2QC3NQSmG"} )
+    .setAuthor( {name: "Bot by flojucv", iconURL: "https://media.discordapp.net/attachments/894234723747004426/995231775762690138/logo512x512.png?ex=69b07291&is=69af2111&hm=fc83124e7e808a141214d735384002c6bc0348d5576c6cfba93d01ac320fcc7b&=&format=webp&quality=lossless&width=1024&height=1024", url: "https://discord.gg/p2QC3NQSmG"} )
         .setColor('Random')
         .setTitle('Recherche de joueurs')
         .setDescription(`<@${interaction.user.id}> joue actuellement a ${interaction.options.getString('jeux')}, il reste ${placeTotal - 1} place pour former une team de ${placeTotal} personne qui veut me rejoindre ?\nDurée pour rejoindre : 20 minutes`)
@@ -66,19 +66,14 @@ module.exports.runSlash = async(client, interaction) => {
             if (!(listeJoueur.indexOf(interaction.user.id) === -1)) return interaction.reply({ content: "❌| Vous avez déjà rejoins le groupe.", ephemeral: true });
             place++;
             listeJoueur.push(interaction.user.id);
-            field_title = ["Place :", "Liste des joueurs ayant rejoins"];
-            for (let i = 0; field_title.length > i; i++) {
-                let indexField = '';
-                embedRechercheJoueur.fields.map(field => {
-                    if (indexField !== '') return;
-                    if (field.name === field_title[i]) indexField += embedRechercheJoueur.fields.indexOf(field);
-                })
-                delete embedRechercheJoueur.fields[indexField];
-            }
-            embedRechercheJoueur.addFields(
-                { name: "Place :", value: `${place}/${placeTotal}` },
-                { name: "Liste des joueurs ayant rejoins", value: `<@${listeJoueur.join(">\n<@")}>` }
-            )
+            embedRechercheJoueur.spliceFields(0, 1, {
+                name: "Place :",
+                value: `${place}/${placeTotal}`
+            })
+            embedRechercheJoueur.spliceFields(1, 1, {
+                name: "List des joueurs ayant rejoins",
+                value: `<@${listeJoueur.join(">\n<@")}>`
+            })
             await msgRechercheJoueur.edit({ embeds: [embedRechercheJoueur] })
             interaction.reply({ content: "✅| Vous avez rejoins le groupe.", ephemeral: true });
             if (place == placeTotal) {
@@ -94,18 +89,14 @@ module.exports.runSlash = async(client, interaction) => {
             let g = listeJoueur.indexOf(interaction.user.id);
             listeJoueur.splice(g, 1);
             field_title = ["Place :", "Liste des joueurs ayant rejoins"];
-            for (let i = 0; field_title.length > i; i++) {
-                let indexField = '';
-                embedRechercheJoueur.fields.map(field => {
-                    if (indexField !== '') return;
-                    if (field.name === field_title[i]) indexField += embedRechercheJoueur.fields.indexOf(field);
-                })
-                delete embedRechercheJoueur.fields[indexField];
-            }
-            embedRechercheJoueur.addFields(
-                { name: "Place :", value: `${place}/${placeTotal}` },
-                { name: "Liste des joueurs ayant rejoins", value: `<@${listeJoueur.join(">\n<@")}>` }
-            )
+            embedRechercheJoueur.spliceFields(0, 1, {
+                name: "Place :",
+                value: `${place}/${placeTotal}`
+            })
+            embedRechercheJoueur.spliceFields(1, 1, {
+                name: "List des joueurs ayant rejoins",
+                value: `<@${listeJoueur.join(">\n<@")}>`
+            })
             await msgRechercheJoueur.edit({ embeds: [embedRechercheJoueur] })
             interaction.reply({ content: "✅| Vous avez quitter le groupe.", ephemeral: true });
         }

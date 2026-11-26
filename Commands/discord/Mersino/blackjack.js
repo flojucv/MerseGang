@@ -1,5 +1,5 @@
 const { EmbedBuilder, ButtonBuilder, ButtonStyle, ActionRowBuilder, ApplicationCommandOptionType } = require('discord.js');
-const { getMerseCoins, addMerseCoins } = require('../../../function/merseCoinsFunction');
+const { getMerseCoins, addMerseCoins, addStats } = require('../../../function/merseCoinsFunction');
 const ms = require('ms');
 
 // Emojis des cartes pour une meilleure visualisation
@@ -23,7 +23,7 @@ module.exports.runSlash = async (client, interaction) => {
     const userMoney = await getMerseCoins(userId);
     if (userMoney < bet) {
         return interaction.reply({
-            content: `❌| Vous n'avez pas assez d'argent. Solde actuel: ${userMoney} <:mersecoins:1135490066194645002>`,
+            content: `❌| Vous n'avez pas assez d'argent. Solde actuel: ${userMoney} Mersecoins`,
             ephemeral: true
         });
     }
@@ -129,15 +129,18 @@ async function handlePlayerBlackjack(client, interaction, userId, game) {
     } else {
         // Blackjack du joueur (paie 3:2)
         winnings = game.bet + Math.floor(game.bet * 1.5);
-        resultMessage = `🎉| Blackjack! Vous avez gagné {winnings} <:mersecoins:1135490066194645002>`;
+        resultMessage = `🎉| Blackjack! Vous avez gagné {winnings} Mersecoins`;
     }
 
     // Mettre à jour l'argent de l'utilisateur
     const gains = await addMerseCoins(userId, winnings, true, 'discord');
+    await addStats('blackjack', game.bet, userId, (winnings == 0) ? 'loose' : (winnings > game.bet) ? 'win' : 'draw');
     resultMessage = resultMessage.replace('{winnings}', gains);
 
     // Supprimer la partie
     client.activeGamesBlackjack.delete(userId);
+
+    const money = await getMerseCoins(userId);
 
     // Créer l'embed pour le résultat final
     const embed = new EmbedBuilder()
@@ -148,7 +151,8 @@ async function handlePlayerBlackjack(client, interaction, userId, game) {
             { name: '🃏| Score des cartes', value: `${calculateHandValue(game.playerHand)}`, inline: true },
             { name: '🎭| Main du croupier', value: `${formatHand(game.dealerHand)} (${calculateHandValue(game.dealerHand)})`},
             { name: '💰| Résultat', value: resultMessage }
-        );
+        )
+        .setFooter({ text: `Solde actuel: ${money} Mersecoins` });
 
     await interaction.reply({ embeds: [embed] });
 }
@@ -277,6 +281,8 @@ async function displayGameState(client, interaction, game) {
                         .setColor('#FF0000')
                         .setDescription('Vous avez pris trop de temps pour agir. La partie est terminée.');
                     await interaction.followUp({ embeds: [timeoutEmbed], ephemeral: true });
+
+                    addMerseCoins(interaction.user.id, game.bet, false, 'discord');
                     // Supprimer la partie
                     client.activeGamesBlackjack.delete(interaction.user.id);
                     // Arrêter le collecteur
@@ -332,7 +338,7 @@ async function handleDouble(client, interaction, userId, game) {
         if (userMoney < game.bet) {
             // Utiliser followUp au lieu de reply pour éviter les erreurs d'interaction déjà utilisée
             await interaction.followUp({
-                content: `❌| Vous n'avez pas assez d'argent pour doubler votre mise. Solde actuel: ${userMoney} <:mersecoins:1135490066194645002>`,
+                content: `❌| Vous n'avez pas assez d'argent pour doubler votre mise. Solde actuel: ${userMoney} Mersecoins`,
                 ephemeral: true
             });
             return;
@@ -363,6 +369,7 @@ async function handleDouble(client, interaction, userId, game) {
 async function handleBust(client, interaction, userId, game) {
     try {
         game.gameEnded = true;
+        await addStats('blackjack', game.bet, userId, 'loose');
 
         // Arrêter le collecteur si existant
         if (game.collector) {
@@ -376,10 +383,12 @@ async function handleBust(client, interaction, userId, game) {
         let message = '';
 
         if(calculateHandValue(game.playerHand) > 21) {
-            message = `❌| Perdu! Vous avez dépassé 21. Vous perdez ${game.bet} <:mersecoins:1135490066194645002>`;
+            message = `❌| Perdu! Vous avez dépassé 21. Vous perdez ${game.bet} Mersecoins`;
         } else {
-            message = `❌| Perdu! Vous avez mit trop de temps pour agir. Vous perdez ${game.bet} <:mersecoins:1135490066194645002>`;
+            message = `❌| Perdu! Vous avez mit trop de temps pour agir. Vous perdez ${game.bet} Mersecoins`;
         }
+
+        const money = await getMerseCoins(userId);
 
         // Créer l'embed pour le résultat
         const embed = new EmbedBuilder()
@@ -390,7 +399,8 @@ async function handleBust(client, interaction, userId, game) {
                 { name: '🃏| Score des cartes', value: `${calculateHandValue(game.playerHand)}`, inline: true },
                 { name: '🎭| Main du croupier', value: `${formatHand(game.dealerHand)} (${calculateHandValue(game.dealerHand)})` },
                 { name: '💰| Résultat', value: message }
-            );
+            )
+            .setFooter({ text: `Solde actuel: ${money} Mersecoins` });
 
         // Afficher le résultat en utilisant editReply sur l'interaction originale
         try {
@@ -452,12 +462,12 @@ async function determineWinner(client, interaction, userId, game) {
         if (dealerValue > 21) {
             // Le croupier dépasse
             winnings = game.bet * 2;
-            resultMessage = `🎉| Gagné! Le croupier a dépassé 21. Vous gagnez {winnings} <:mersecoins:1135490066194645002> (mise: ${game.bet}).`;
+            resultMessage = `🎉| Gagné! Le croupier a dépassé 21. Vous gagnez {winnings} Mersecoins (mise: ${game.bet}).`;
             color = '#00FF00';
         } else if (playerValue > dealerValue) {
             // Le joueur gagne
             winnings = game.bet * 2;
-            resultMessage = `🎉| Gagné! Votre main (${playerValue}) bat celle du croupier (${dealerValue}). Vous gagnez {winnings} <:mersecoins:1135490066194645002> (mise: ${game.bet}).`;
+            resultMessage = `🎉| Gagné! Votre main (${playerValue}) bat celle du croupier (${dealerValue}). Vous gagnez {winnings} Mersecoins (mise: ${game.bet}).`;
             color = '#00FF00';
         } else if (playerValue === dealerValue) {
             // Égalité
@@ -466,17 +476,20 @@ async function determineWinner(client, interaction, userId, game) {
             color = '#FFFF00';
         } else {
             // Le croupier gagne
-            resultMessage = `❌| Perdu! La main du croupier (${dealerValue}) bat la vôtre (${playerValue}). Vous perdez ${game.bet} <:mersecoins:1135490066194645002>`;
+            resultMessage = `❌| Perdu! La main du croupier (${dealerValue}) bat la vôtre (${playerValue}). Vous perdez ${game.bet} Mersecoins`;
         }
 
         // Mettre à jour l'argent de l'utilisateur
         const gains = await addMerseCoins(userId, winnings, (color == '#00FF00') ? true : false, 'discord');
+        await addStats('blackjack', game.bet, userId, (winnings == 0) ? 'loose' : (winnings > game.bet) ? 'win' : 'draw');
         resultMessage = resultMessage.replace('{winnings}', gains);
+        const money = await getMerseCoins(userId);
 
         // Créer l'embed pour le résultat final
         const embed = new EmbedBuilder()
             .setTitle('🃏 Blackjack - Résultat')
             .setColor(color)
+            .setFooter({ text: `Solde actuel: ${money} Mersecoins` })
             .addFields(
                 { name: '🎮| Votre main', value: `${formatHand(game.playerHand)} (${playerValue})`, inline: true },
                 { name: '🃏| Score des cartes', value: `${playerValue}`, inline: true },
@@ -508,7 +521,7 @@ async function determineWinner(client, interaction, userId, game) {
 module.exports.help = {
     name: "blackjack",
     aliases: ['b', 'bj'],
-    category: "casino",
+    category: "mersino",
     description: "Commande qui permet de jouer au blackjack.",
     usage: "<mise>",
     options: [

@@ -1,5 +1,6 @@
 const { EmbedBuilder } = require("discord.js");
 const db = require('../../../function/db');
+const { mersecoinsEmoji } = require("../../../function/merseCoinsFunction");
 
 
 
@@ -21,7 +22,7 @@ module.exports.runSlash = async (client, interaction) => {
         const compte = comptes[i]
         const discordUser = interaction.guild.members.cache.find(member => member.id == compte.discord);
         const coins = compte.mersecoins;
-        embedRiche.addFields({ name: `${emoji[i]}| ${discordUser === undefined ? `Utilisateur non trouver` : `${discordUser.user.tag}`} (${compte.twitch})`, value: `${coins} <:mersecoins:1135490066194645002>`});
+        embedRiche.addFields({ name: `${emoji[i]}| ${discordUser === undefined ? `Utilisateur non trouver` : `${discordUser.user.tag}`} (${compte.twitch})`, value: `${coins} ${mersecoinsEmoji}`});
     }
     
     return interaction.reply({embeds:[embedRiche]})

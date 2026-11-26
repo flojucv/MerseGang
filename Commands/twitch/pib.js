@@ -1,4 +1,5 @@
 const db = require('../../function/db');
+const discordClient = require('../../Connect/discordConnect');
 
 
 module.exports.run = async (client, channel, user, message, self, args) => {

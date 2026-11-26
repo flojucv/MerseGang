@@ -16,13 +16,13 @@ module.exports.run = async (client, channel, user, message, self, args) => {
     if (response[0].mersecoins < mise) return client.action(channel, "❌| Vous n'avez pas assez d'argent !");
     if (10 > mise) return client.action(channel, "❌| Vous ne pouvez pas misé en dessous de 10 MerseCoins !");
 
-    addMerseCoins(response[0].twitch, -mise);
+    await addMerseCoins(response[0].twitch, -mise);
     const choix = ["gagner", "perdue"];
     const definirChoix = choix[Math.floor(Math.random() * choix.length)];
 
     switch (definirChoix) {
         case 'gagner':
-            const gains = addMerseCoins(response[0].twitch, mise * 2, true);
+            const gains = await addMerseCoins(response[0].twitch, mise * 2, true);
             return client.action(channel, `✅| Vous avez gagné ! Vous avez gagné ${gains} MerseCoins`);
         case 'perdue':
             twitchJson.qod += mise;

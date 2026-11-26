@@ -42,6 +42,7 @@ module.exports = async (client) => {
         //---------ANNIVERSAIRE---------\\
         var date = new Date();
         console.log("─────────────────────────────");
+        console.log("Recherche d'anniversaire...");
         console.log("initialisation date du jour...");
         var jour = date.getDate();
         console.log(`jour : ${jour}`);

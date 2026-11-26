@@ -1,4 +1,8 @@
 const db = require('./db');
+const { saveBdd } = require('./bdd.js');
+const config = require('../bdd/config.json');
+
+module.exports.mersecoinsEmoji = "<:mersecoins:1135490066194645002>";
 
 /**
  * 
@@ -54,7 +58,7 @@ module.exports.getRandomInt = (min, max) => {
  * @param {string} id L'id de l'utilisateur.
  * @param {*} addMerseCoins Le nombre de merseCoins que l'on souhaite ajouter.
  * @param {boolean} multiplicateur true si le multiplicateur doit être appliquer, false ou rien si il ne doit pas être appliqué
- * @param {twitch | discord} plateforme La plateforme de l'utilisateur (twitch ou discord).
+ * @param {twitch | discord} plateforme La plateforme de l'utilisateur (twitch ou discord) default = twitch.
  */
 module.exports.addMerseCoins = async (id, addMerseCoins, multiplicateur = false, plateforme = "twitch") => {
 
@@ -95,7 +99,7 @@ module.exports.addMerseCoins = async (id, addMerseCoins, multiplicateur = false,
 /**
  * 
  * @param {string} id L'id de l'utilisateur.
- * @param {twitch | discord} plateforme La plateforme de l'utilisateur (twitch ou discord).
+ * @param {twitch | discord} plateforme La plateforme de l'utilisateur (twitch ou discord) default = discord.
  * @returns {int | undefined} Le nombre de merseCoins de l'utilisateur ou undefined si l'utilisateur n'existe pas.
  */
 module.exports.getMerseCoins = async (id, plateforme="discord") => {
@@ -108,4 +112,32 @@ module.exports.getMerseCoins = async (id, plateforme="discord") => {
   } else {
     return undefined;
   }
+}
+
+
+/**
+ * 
+ * @param {string} id L'id de l'utilisateur.
+ * @param {twitch | discord} plateforme La plateforme de l'utilisateur (twitch ou discord) default = discord.
+ */
+module.exports.getUserInfo = async (id, plateforme="discord") => {
+  let sql = "SELECT compte.twitch, compte.discord, grade.grade_name, grade.multiplicateur, grade.pointdechaine, compte.mariage, compte.mersecoins, compte.lastDailyGet FROM compte INNER JOIN grade ON compte.grade = grade.id_grade";
+  sql += (plateforme == "discord") ? " WHERE compte.discord = ?" : " WHERE compte.twitch = ?";
+  const response = await db.query(sql, [id]);
+  if (response.length != 0) {
+    return response[0];
+  } else {
+    return undefined;
+  }
+}
+
+module.exports.addStats = async (type, mise, userId, finalType) => {
+  let sql = "INSERT INTO historique_casino (`type`, mise, user_id, finalType) VALUES (?, ?, ?, ?)";
+  await db.query(sql, [type, mise, userId, finalType]);
+
+  if( finalType == 'loose') {
+    config.mersino += mise;
+    saveBdd('config', config);
+  }
+  return true;
 }

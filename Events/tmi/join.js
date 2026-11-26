@@ -10,7 +10,10 @@ module.exports = async (twitchBot, channel, username, self) => {
     const result = await db.query(sql, [username]);
     if(result.length > 0) {
         twitchBdd.listeUser.push(username);
+        twitchBdd.listeUserPresentOneTime.push(username);
         saveBdd("twitch", twitchBdd);
         console.log(`${msgLog(channel)} ${username} a rejoins la collecte de point.`);
     }
+
+    const sqlLive = ""
 }

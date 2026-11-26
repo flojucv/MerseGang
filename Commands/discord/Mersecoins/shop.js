@@ -1,7 +1,9 @@
 const { EmbedBuilder, ApplicationCommandOptionType } = require("discord.js");
-const indexFile = require("../../../index");
 const db = require('../../../function/db');
-const { addMerseCoins } = require('../../../function/merseCoinsFunction');
+const { addMerseCoins, mersecoinsEmoji } = require('../../../function/merseCoinsFunction');
+const twitchBot = require('../../../Connect/tmiConnect');
+const config = require('../../../bdd/config.json');
+const live = require('../../../bdd/twitch.json');
 
 module.exports.runSlash = async (client, interaction) => {
     const item = interaction.options.getNumber("item");
@@ -21,7 +23,7 @@ module.exports.runSlash = async (client, interaction) => {
             .setTitle("SHOP")
 
         shop.forEach(article => {
-            embedShop.addFields({name: `\`${article.id_shop}\`・${article.article_name}`, value: `${article.article_desc} | ${article.prix} <:mersecoins:1135490066194645002>`})
+            embedShop.addFields({name: `\`${article.id_shop}\`・${article.article_name}`, value: `${article.article_desc} | ${article.prix} ${mersecoinsEmoji}`})
         })
 
         return interaction.reply({ embeds: [embedShop], ephemeral: true })
@@ -41,7 +43,7 @@ module.exports.runSlash = async (client, interaction) => {
             else {
                 const prix = parseInt(article.prix);
                 addMerseCoins(compte.twitch, -prix)
-                indexFile.sendMsgTwitch(`L'utilisateur ${compte.twitch} a acheter ${article.article_name} !!`);
+                if(live.stream) twitchBot.action(config.channels[0], `L'utilisateur ${compte.twitch} a acheter ${article.article_name} !!`);
                 return interaction.reply({content: "✅| Achat reussi !", ephemeral: true});
             }
         }

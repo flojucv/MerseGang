@@ -1,4 +1,4 @@
-const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, AttachmentBuilder, PermissionsBitField, ApplicationCommandOptionType } = require('discord.js');;
+const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, AttachmentBuilder, PermissionsBitField, ApplicationCommandOptionType, ButtonStyle } = require('discord.js');;
 //Commun
 const attchment = new AttachmentBuilder('../../../img/rechercheJoueur.gif');
 
@@ -38,14 +38,14 @@ module.exports.runSlash = async (client, interaction) => {
                 .setCustomId(`recherche${interaction.user.id}`)
                 .setEmoji('✔')
                 .setLabel('| Rejoindre le groupe')
-                .setStyle('SUCCESS')
+                .setStyle(ButtonStyle.Success)
         )
         .addComponents(
             new ButtonBuilder()
                 .setCustomId(`recherche${interaction.user.id}leave`)
                 .setEmoji('✖')
                 .setLabel('| Quitter le groupe')
-                .setStyle('DANGER')
+                .setStyle(ButtonStyle.Danger)
         )
 
     let idMsg

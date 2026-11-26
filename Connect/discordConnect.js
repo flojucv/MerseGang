@@ -14,7 +14,9 @@ const client = new Discord.Client({
 client.login(process.env.Token);
 client.commands = new Discord.Collection();
 client.modals = new Discord.Collection();
+client.buttons = new Discord.Collection();
 client.activeGamesBlackjack = new Discord.Collection();
 client.activeGamesRoulette = new Discord.Collection();
+client.activeGamesSlots = new Discord.Collection();
 
 module.exports = client;
