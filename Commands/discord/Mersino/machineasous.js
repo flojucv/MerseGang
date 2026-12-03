@@ -1,6 +1,6 @@
 const logger = require("../../../function/logger");
 const { EmbedBuilder, ButtonBuilder, ButtonStyle, ActionRowBuilder, ApplicationCommandOptionType } = require('discord.js');
-const { getMerseCoins, addMerseCoins, addStats, mersecoinsEmoji } = require('../../../function/merseCoinsFunction');
+const { getMerseCoins, addMerseCoins, addStats, mersecoinsEmoji, formatNombre } = require('../../../function/merseCoinsFunction');
 const ms = require('ms');
 
 // Symboles de la machine à sous et gains (montant crédité = mise × multiplicateur, mise comprise)
@@ -70,7 +70,7 @@ module.exports.runSlash = async (client, interaction) => {
         if (userMoney < bet) {
             client.activeGamesSlots.delete(userId);
             return interaction.reply({
-                content: `❌| Vous n'avez pas assez d'argent. Solde actuel: ${userMoney} ${mersecoinsEmoji}`,
+                content: `❌| Vous n'avez pas assez d'argent. Solde actuel: ${formatNombre(userMoney)} ${mersecoinsEmoji}`,
                 ephemeral: true
             });
         }
@@ -214,8 +214,8 @@ async function displaySlotMachine(client, interaction, game, userId) {
                 value: `┌─────────────┐\n│  ${game.reels[0]}  │  ${game.reels[1]}  │  ${game.reels[2]}  │\n└─────────────┘`,
                 inline: false
             },
-            { name: '💰| Mise', value: `${game.bet} ${mersecoinsEmoji}`, inline: true },
-            { name: '💳| Solde', value: `${money} ${mersecoinsEmoji}`, inline: true }
+            { name: '💰| Mise', value: `${formatNombre(game.bet)} ${mersecoinsEmoji}`, inline: true },
+            { name: '💳| Solde', value: `${formatNombre(money)} ${mersecoinsEmoji}`, inline: true }
         );
 
     if (game.spinning) {
@@ -236,7 +236,7 @@ async function displaySlotMachine(client, interaction, game, userId) {
     if (!game.gameEnded) {
         let payoutInfo = '**Triple** · **Paire**\n';
         for (const [symbol, { triple, pair }] of Object.entries(SLOT_SYMBOLS).reverse()) {
-            payoutInfo += `${symbol}${symbol}${symbol} ${Math.floor(game.bet * triple)} · ${symbol}${symbol} ${Math.floor(game.bet * pair)}\n`;
+            payoutInfo += `${symbol}${symbol}${symbol} ${formatNombre(Math.floor(game.bet * triple))} · ${symbol}${symbol} ${formatNombre(Math.floor(game.bet * pair))}\n`;
         }
 
         embed.addFields({ name: '📊| Table des gains', value: payoutInfo, inline: false });
@@ -298,7 +298,7 @@ async function handleQuit(client, interaction, userId, game) {
             .setTitle('👋 Au revoir!')
             .setColor('#FFA500')
             .setDescription('Merci d\'avoir joué à la machine à sous!')
-            .setFooter({ text: `Solde actuel: ${money} ${mersecoinsEmoji}` });
+            .setFooter({ text: `Solde actuel: ${formatNombre(money)} Mersecoins` });
 
         await interaction.editReply({ embeds: [embed], components: [] });
 
@@ -357,7 +357,7 @@ async function handlePlayAgain(client, interaction, userId, game) {
         const userMoney = await getMerseCoins(userId);
         if (userMoney < game.bet) {
             await interaction.followUp({
-                content: `❌| Vous n'avez pas assez d'argent pour rejouer. Solde actuel: ${userMoney} ${mersecoinsEmoji}`,
+                content: `❌| Vous n'avez pas assez d'argent pour rejouer. Solde actuel: ${formatNombre(userMoney)} ${mersecoinsEmoji}`,
                 ephemeral: true
             });
             return;

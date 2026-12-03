@@ -1,5 +1,5 @@
 const { EmbedBuilder } = require('discord.js');
-const { getUserInfo, addMerseCoins, getMerseCoins, mersecoinsEmoji } = require('../../../function/merseCoinsFunction');
+const { getUserInfo, addMerseCoins, getMerseCoins, mersecoinsEmoji, formatNombre } = require('../../../function/merseCoinsFunction');
 const db = require('../../../function/db');
 
 
@@ -27,9 +27,9 @@ module.exports.runSlash = async (client, interaction) => {
         const embed = new EmbedBuilder()
             .setColor('#0099ff')
             .setTitle('Daily')
-            .setDescription(`Vous avez récupéré **${getNbMersecoins[0].daily}** ${mersecoinsEmoji} !`)
+            .setDescription(`Vous avez récupéré **${formatNombre(getNbMersecoins[0].daily)}** ${mersecoinsEmoji} !`)
             .addFields(
-                { name: 'Mersecoins', value: `${coins}`, inline: true },
+                { name: 'Mersecoins', value: `${formatNombre(coins)}`, inline: true },
                 { name: 'Prochain daily', value: `<t:${timestamp.getTime() / 1000}:R>`, inline: true }
             )
             .setTimestamp()

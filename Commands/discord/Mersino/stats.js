@@ -1,5 +1,5 @@
 const { EmbedBuilder } = require('discord.js');
-const { mersecoinsEmoji } = require('../../../function/merseCoinsFunction');
+const { mersecoinsEmoji, formatNombre } = require('../../../function/merseCoinsFunction');
 const db = require('../../../function/db');
 
 
@@ -23,26 +23,26 @@ module.exports.runSlash = async (client, interaction) => {
         .setDescription('Voici les statistiques du Mersino :')
         .addFields(
             { name: '-------------------------', value: `__**Statistique des mises :**__ :` },
-            { name: 'Nombre de mersecoins misées', value: `${response[0].NbrMise || 0} ${mersecoinsEmoji}`, inline: true },
-            { name: 'Nombre de mersecoins perdus', value: `${response[0].NbrPerdu || 0} ${mersecoinsEmoji}`, inline: true },
+            { name: 'Nombre de mersecoins misées', value: `${formatNombre(response[0].NbrMise || 0)} ${mersecoinsEmoji}`, inline: true },
+            { name: 'Nombre de mersecoins perdus', value: `${formatNombre(response[0].NbrPerdu || 0)} ${mersecoinsEmoji}`, inline: true },
 
             { name: '-------------------------', value: `__**Statistique user :**__` },
-            { name: 'Nombre de joueurs', value: `${nbrPlayer[0].nbrPlayer}`, inline: true },
+            { name: 'Nombre de joueurs', value: `${formatNombre(nbrPlayer[0].nbrPlayer)}`, inline: true },
             { name: '-------------------------', value: '__**Plus gros joueur :**__' },
             { name: 'Nom :', value: `<@${bigPlayer[0].user_id}>`, inline: true },
-            { name: 'Nombre de parties jouées :', value: `${bigPlayer[0].nbrGame}`, inline: true },
-            { name: 'Total misé :', value: `${bigPlayer[0].totalMise} ${mersecoinsEmoji}`, inline: true },
+            { name: 'Nombre de parties jouées :', value: `${formatNombre(bigPlayer[0].nbrGame)}`, inline: true },
+            { name: 'Total misé :', value: `${formatNombre(bigPlayer[0].totalMise)} ${mersecoinsEmoji}`, inline: true },
             { name: '-------------------------', value: `__**Plus grosse mise :**__` },
             { name: 'Joueur :', value: `<@${bigMise[0].user_id || 0}>`, inline: true },
-            { name: 'Mise :', value: `${bigMise[0].miseMax || 0} ${mersecoinsEmoji}`, inline: true },
+            { name: 'Mise :', value: `${formatNombre(bigMise[0].miseMax || 0)} ${mersecoinsEmoji}`, inline: true },
             { name: 'Type de jeu :', value: `${bigMise[0].type || 'Aucun'}`, inline: true },
             { name: 'Résultat :', value: `${bigMise[0].finalType || 'Aucun'}`, inline: true },
 
             { name: '-------------------------', value: '__**Statistique de partie jouer :**__' },
-            { name: 'Nombre de parties jouées', value: `${nbrGameByType.reduce((acc, type) => acc + type.nbrGame, 0)} parties jouées` },
+            { name: 'Nombre de parties jouées', value: `${formatNombre(nbrGameByType.reduce((acc, type) => acc + type.nbrGame, 0))} parties jouées` },
             ...nbrGameByType.map(type => ({
                 name: `${type.type} (Win|${type.nbrDraw == 0 ? 'Lose' : 'Draw|Lose'})`,
-                value: `${type.nbrGame} parties jouées (${type.nbrWin}|${(type.nbrDraw == 0) ? type.nbrLoose : type.nbrDraw + '|' + type.nbrLoose})`,
+                value: `${formatNombre(type.nbrGame)} parties jouées (${type.nbrWin}|${(type.nbrDraw == 0) ? type.nbrLoose : type.nbrDraw + '|' + type.nbrLoose})`,
                 inline: true
             }))
         )

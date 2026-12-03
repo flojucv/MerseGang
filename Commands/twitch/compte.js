@@ -1,5 +1,5 @@
 
-const { trouverCompteViaTwitch } = require("../../function/merseCoinsFunction");
+const { trouverCompteViaTwitch, formatNombre } = require("../../function/merseCoinsFunction");
 const db = require('../../function/db');
 
 module.exports.run = async (client, channel, user, message, self, args) => {
@@ -11,7 +11,7 @@ module.exports.run = async (client, channel, user, message, self, args) => {
     } else if (response.length > 1) {
         client.action(channel, `[ERROR] Plusieurs comptes ont été trouvés.`)
     } else {
-        client.action(channel, `Vous avez ${response[0].mersecoins} MerseCoins`);
+        client.action(channel, `Vous avez ${formatNombre(response[0].mersecoins)} MerseCoins`);
     }
 }
 

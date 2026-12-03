@@ -1,7 +1,7 @@
 const { EmbedBuilder, ApplicationCommandOptionType } = require('discord.js');
 const db = require('../../../function/db');
 const moment = require("moment");
-const { mersecoinsEmoji } = require('../../../function/merseCoinsFunction');
+const { mersecoinsEmoji, formatNombre } = require('../../../function/merseCoinsFunction');
 
 module.exports.runSlash = async (client, interaction) => {
     let member = interaction.member;
@@ -43,7 +43,7 @@ module.exports.runSlash = async (client, interaction) => {
             { name: "Rejoins le ", value: `${moment(member.joinedAt).format('DD/MM/YYYY | hh:mm')}` },
             { name: "-------------------------------------------------------", value: "ㅤㅤㅤㅤㅤㅤㅤTWITCH PARTIE" },
             { name: "Compte lier : ", value: `${link}`, inline: true },
-            { name: "MerseCoins : ", value: `${money}`, inline: true },
+            { name: "MerseCoins : ", value: `${formatNombre(money)}`, inline: true },
             { name: "Grade : ", value: `${grade}`, inline: true },
             { name: "Mariage :", value: `${mariage}` },
         )
@@ -53,17 +53,17 @@ module.exports.runSlash = async (client, interaction) => {
     if (miseGlobal[0].NbrMise) {
         embedUserInfo.addFields(
             { name: "-------------------------------------------------------", value: "ㅤㅤㅤㅤㅤㅤㅤMERSINO PARTIE" },
-            { name: 'Nombre de mersecoins misées', value: `${miseGlobal[0].NbrMise || 0} ${mersecoinsEmoji}`, inline: true },
-            { name: 'Nombre de mersecoins perdus', value: `${miseGlobal[0].NbrPerdu || 0} ${mersecoinsEmoji}`, inline: true },
+            { name: 'Nombre de mersecoins misées', value: `${formatNombre(miseGlobal[0].NbrMise || 0)} ${mersecoinsEmoji}`, inline: true },
+            { name: 'Nombre de mersecoins perdus', value: `${formatNombre(miseGlobal[0].NbrPerdu || 0)} ${mersecoinsEmoji}`, inline: true },
             { name: '-------------------------', value: `__**Plus grosse mise :**__` },
-            { name: 'Mise :', value: `${bigMise[0].miseMax || 0} ${mersecoinsEmoji}`, inline: true },
+            { name: 'Mise :', value: `${formatNombre(bigMise[0].miseMax || 0)} ${mersecoinsEmoji}`, inline: true },
             { name: 'Type de jeu :', value: `${bigMise[0].type || 'Aucun'}`, inline: true },
             { name: 'Résultat :', value: `${bigMise[0].finalType || 'Aucun'}`, inline: true },
             { name: '-------------------------', value: '__**Statistique de partie jouer :**__' },
-            { name: 'Nombre de parties jouées', value: `${nbrGameByType.reduce((acc, type) => acc + type.nbrGame, 0)} parties jouées` },
+            { name: 'Nombre de parties jouées', value: `${formatNombre(nbrGameByType.reduce((acc, type) => acc + type.nbrGame, 0))} parties jouées` },
             ...nbrGameByType.map(type => ({
                 name: `${type.type} (Win|${type.nbrDraw == 0 ? 'Lose' : 'Draw|Lose'})`,
-                value: `${type.nbrGame} parties jouées (${type.nbrWin}|${(type.nbrDraw == 0) ? type.nbrLoose : type.nbrDraw + '|' + type.nbrLoose})`,
+                value: `${formatNombre(type.nbrGame)} parties jouées (${type.nbrWin}|${(type.nbrDraw == 0) ? type.nbrLoose : type.nbrDraw + '|' + type.nbrLoose})`,
                 inline: true
             }))
         )

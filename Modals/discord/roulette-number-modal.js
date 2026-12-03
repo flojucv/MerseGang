@@ -1,5 +1,5 @@
 const { EmbedBuilder, ButtonBuilder, ActionRowBuilder, ButtonStyle } = require('discord.js');
-const { mersecoinsEmoji } = require('../../function/merseCoinsFunction');
+const { mersecoinsEmoji, formatNombre } = require('../../function/merseCoinsFunction');
 
 // Types de paris disponibles
 const BET_TYPES = {
@@ -57,7 +57,7 @@ module.exports = async (client, interaction) => {
     // Afficher le pari placé
     const embed = new EmbedBuilder()
         .setTitle('🎰 Roulette - Pari placé')
-        .setDescription(`Vous avez parié ${game.betAmount} ${mersecoinsEmoji} sur le numéro ${number}`)
+        .setDescription(`Vous avez parié ${formatNombre(game.betAmount)} ${mersecoinsEmoji} sur le numéro ${number}`)
         .setColor('#1E90FF')
         .addFields(
             { name: 'Type de pari', value: 'Numéro', inline: true },

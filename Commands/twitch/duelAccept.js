@@ -1,6 +1,6 @@
 const pendingDuel = require("../../bdd/pendingDuel.json");
 const { saveBdd } = require("../../function/bdd");
-const { getRandomInt, trouverCompteViaTwitch, addMerseCoins } = require("../../function/merseCoinsFunction");
+const { getRandomInt, trouverCompteViaTwitch, addMerseCoins, formatNombre } = require("../../function/merseCoinsFunction");
 const db = require('../../function/db');
 
 
@@ -12,11 +12,11 @@ module.exports.run = async (client, channel, user, message, self, args) => {
             const scorePlayer1 = (await getRandomInt(1, 7) + await getRandomInt(1, 7));
             const scorePlayer2 = (await getRandomInt(1, 7) + await getRandomInt(1, 7));
             if (scorePlayer1 > scorePlayer2) {
-                client.action(channel, `Le gagnant du grand duel est ${duel.player1}, il/elle remporte ${duel.mise} !`);
+                client.action(channel, `Le gagnant du grand duel est ${duel.player1}, il/elle remporte ${formatNombre(duel.mise)} !`);
                 addMerseCoins(duel.player1, duel.mise);
                 addMerseCoins(duel.player2, -duel.mise);
             } else if (scorePlayer2 > scorePlayer1) {
-                client.action(channel, `Le gagnant du grand duel est ${duel.player2}, il/elle remporte ${duel.mise} !`);
+                client.action(channel, `Le gagnant du grand duel est ${duel.player2}, il/elle remporte ${formatNombre(duel.mise)} !`);
                 addMerseCoins(duel.player2, duel.mise);
                 addMerseCoins(duel.player1, -duel.mise);
             } else {

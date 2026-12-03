@@ -1,4 +1,4 @@
-const { addMerseCoins } = require("../../function/merseCoinsFunction");
+const { addMerseCoins, formatNombre } = require("../../function/merseCoinsFunction");
 const twitchJson = require('../../bdd/twitch.json');
 const db = require('../../function/db');
 const { saveBdd } = require("../../function/bdd");
@@ -38,11 +38,11 @@ module.exports.run = async (client, channel, user, message, self, args) => {
         case 'gagner':
             const gains = await addMerseCoins(response[0].twitch, mise * 2, true);
             annoncerGain(user['display-name'] || response[0].twitch, gains);
-            return client.action(channel, `✅| Vous avez gagné ! Vous avez gagné ${gains} MerseCoins`);
+            return client.action(channel, `✅| Vous avez gagné ! Vous avez gagné ${formatNombre(gains)} MerseCoins`);
         case 'perdue':
             twitchJson.qod += mise;
             saveBdd('twitch', twitchJson);
-            return client.action(channel, `❌| Vous avez perdu ! Votre mise était de ${mise} MerseCoins`);
+            return client.action(channel, `❌| Vous avez perdu ! Votre mise était de ${formatNombre(mise)} MerseCoins`);
     }
 }
 

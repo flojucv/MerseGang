@@ -1,6 +1,6 @@
 const { EmbedBuilder, ApplicationCommandOptionType } = require("discord.js");
 const db = require('../../../function/db');
-const { mersecoinsEmoji, mersecoinsIcon } = require('../../../function/merseCoinsFunction');
+const { mersecoinsEmoji, mersecoinsIcon, formatNombre } = require('../../../function/merseCoinsFunction');
 const shopApi = require('../../../function/shopApi');
 
 module.exports.runSlash = async (client, interaction) => {
@@ -21,7 +21,7 @@ module.exports.runSlash = async (client, interaction) => {
             .setTitle("SHOP")
 
         shop.forEach(article => {
-            embedShop.addFields({name: `\`${article.id_shop}\`・${article.article_name}`, value: `${article.article_desc} | ${article.prix} ${mersecoinsEmoji}`})
+            embedShop.addFields({name: `\`${article.id_shop}\`・${article.article_name}`, value: `${article.article_desc} | ${formatNombre(article.prix)} ${mersecoinsEmoji}`})
         })
 
         return interaction.reply({ embeds: [embedShop], ephemeral: true })
@@ -30,7 +30,7 @@ module.exports.runSlash = async (client, interaction) => {
         // L'annonce sur Twitch est faite par shopApi.startPurchaseAnnouncer.
         const result = await shopApi.buy(item, { discordId: interaction.user.id });
         if (!result.ok) return interaction.reply({content: `❌| ${result.message}`, ephemeral: true});
-        return interaction.reply({content: `✅| Achat reussi ! Il te reste ${result.data.mersecoins} ${mersecoinsEmoji}`, ephemeral: true});
+        return interaction.reply({content: `✅| Achat reussi ! Il te reste ${formatNombre(result.data.mersecoins)} ${mersecoinsEmoji}`, ephemeral: true});
     }
 }
 

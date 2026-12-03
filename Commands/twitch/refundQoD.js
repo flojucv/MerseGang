@@ -1,6 +1,6 @@
 const twitchJson = require('../../bdd/twitch.json');
 const { saveBdd } = require('../../function/bdd');
-const { addMerseCoins } = require('../../function/merseCoinsFunction');
+const { addMerseCoins, formatNombre } = require('../../function/merseCoinsFunction');
 
 
 module.exports.run = async (client, channel, user, message, self, args) => {
@@ -13,8 +13,8 @@ module.exports.run = async (client, channel, user, message, self, args) => {
         twitchJson.qod = 0;
         saveBdd('twitch', twitchJson);
 
-        console.log(`Remboursement de ${refund} MerseCoins a ${randomUser}`);
-        client.action(channel, `✅| ${randomUser} a gagné 30% des mersecoins perdu au Quit ou Double (${refund} MerseCoins) !`);
+        console.log(`Remboursement de ${formatNombre(refund)} MerseCoins a ${randomUser}`);
+        client.action(channel, `✅| ${randomUser} a gagné 30% des mersecoins perdu au Quit ou Double (${formatNombre(refund)} MerseCoins) !`);
     } else {
         client.action(channel, "❌| Il n'y a pas de mersecoins a rembourser !");
     }

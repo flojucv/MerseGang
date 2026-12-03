@@ -1,3 +1,4 @@
+const { formatNombre } = require('../../../function/merseCoinsFunction');
 const { PermissionsBitField, ApplicationCommandOptionType } = require('discord.js');
 const db = require('../../../function/db');
 
@@ -10,7 +11,7 @@ module.exports.runSlash = async(client, interaction) => {
 
     const sql = "INSERT INTO shop (article_name, article_desc, prix) VALUES (?,?,?)";
     await db.query(sql, [articleNom, articleDescription, articlePrix]);
-    return interaction.reply({content: `✅| Article ajoutée au shop\n\`\`\`\nName: ${articleNom}\nDescription: ${articleDescription}\nPrix: ${articlePrix}\`\`\``, ephemeral: true});
+    return interaction.reply({content: `✅| Article ajoutée au shop\n\`\`\`\nName: ${articleNom}\nDescription: ${articleDescription}\nPrix: ${formatNombre(articlePrix)}\`\`\``, ephemeral: true});
 }
 
 module.exports.help = {

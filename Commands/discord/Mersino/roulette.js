@@ -1,6 +1,6 @@
 const logger = require("../../../function/logger");
 const { EmbedBuilder, ButtonBuilder, ButtonStyle, ActionRowBuilder, ApplicationCommandOptionType, StringSelectMenuBuilder, StringSelectMenuOptionBuilder } = require('discord.js');
-const { getMerseCoins, addMerseCoins, addStats, mersecoinsEmoji } = require('../../../function/merseCoinsFunction');
+const { getMerseCoins, addMerseCoins, addStats, mersecoinsEmoji, formatNombre } = require('../../../function/merseCoinsFunction');
 const ms = require('ms');
 
 // Configuration de la roulette
@@ -65,7 +65,7 @@ function selectionMessage(betAmount) {
     // Créer l'embed pour choisir le type de pari
     const embed = new EmbedBuilder()
         .setTitle('🎰 Roulette - Sélection du pari')
-        .setDescription(`Choisissez le type de pari que vous souhaitez faire.\nMise: ${betAmount} ${mersecoinsEmoji}`)
+        .setDescription(`Choisissez le type de pari que vous souhaitez faire.\nMise: ${formatNombre(betAmount)} ${mersecoinsEmoji}`)
         .setColor('#1E90FF')
         .addFields(
             { name: '🎨 Couleur', value: 'Pariez sur Rouge ou Noir (x2)', inline: true },
@@ -149,7 +149,7 @@ module.exports.runSlash = async (client, interaction) => {
     if (userMoney < betAmount) {
         client.activeGamesRoulette.delete(userId);
         return interaction.reply({
-            content: `❌ Vous n'avez pas assez d'argent. Solde actuel: ${userMoney} ${mersecoinsEmoji}`,
+            content: `❌ Vous n'avez pas assez d'argent. Solde actuel: ${formatNombre(userMoney)} ${mersecoinsEmoji}`,
             ephemeral: true
         });
     }
@@ -205,7 +205,7 @@ module.exports.runSlash = async (client, interaction) => {
                     const money = await getMerseCoins(userId);
                     if (money < betAmount) {
                         client.activeGamesRoulette.delete(userId);
-                        await i.followUp({ content: `❌ Vous n'avez pas assez d'argent pour rejouer. Solde actuel: ${money} ${mersecoinsEmoji}`, ephemeral: true });
+                        await i.followUp({ content: `❌ Vous n'avez pas assez d'argent pour rejouer. Solde actuel: ${formatNombre(money)} ${mersecoinsEmoji}`, ephemeral: true });
                         return;
                     }
 
@@ -332,7 +332,7 @@ module.exports.placeBet = placeBet;
 function noMoneyEmbed(betAmount) {
     return new EmbedBuilder()
         .setTitle('🎰 Roulette - Annulée')
-        .setDescription(`❌ Vous n'avez plus assez d'argent pour miser ${betAmount} ${mersecoinsEmoji}.`)
+        .setDescription(`❌ Vous n'avez plus assez d'argent pour miser ${formatNombre(betAmount)} ${mersecoinsEmoji}.`)
         .setColor('#FF0000');
 }
 module.exports.noMoneyEmbed = noMoneyEmbed;
@@ -404,7 +404,7 @@ async function handleBetOptionSelection(client, interaction, i, game) {
 
     const embed = new EmbedBuilder()
         .setTitle('🎰 Roulette - Pari placé')
-        .setDescription(`Vous avez parié ${game.betAmount} ${mersecoinsEmoji} sur ${betOptionText}`)
+        .setDescription(`Vous avez parié ${formatNombre(game.betAmount)} ${mersecoinsEmoji} sur ${betOptionText}`)
         .setColor('#1E90FF')
         .addFields(
             { name: 'Type de pari', value: betTypeText, inline: true },
@@ -445,11 +445,11 @@ async function spinRoulette(client, interaction, game, withReplay = true) {
         winnings = game.betAmount * MULTIPLIERS[game.betType];
         const gains = await addMerseCoins(game.userId, winnings, true, 'discord');
         await addStats('roulette', game.betAmount, game.userId, 'win');
-        resultMessage = `🎉 Gagné! Vous avez remporté ${gains} ${mersecoinsEmoji}`;
+        resultMessage = `🎉 Gagné! Vous avez remporté ${formatNombre(gains)} ${mersecoinsEmoji}`;
         color = '#00FF00';
     } else {
         await addStats('roulette', game.betAmount, game.userId, 'loose');
-        resultMessage = `❌ Perdu! Votre mise était de ${game.betAmount} ${mersecoinsEmoji}`;
+        resultMessage = `❌ Perdu! Votre mise était de ${formatNombre(game.betAmount)} ${mersecoinsEmoji}`;
     }
 
     // Afficher le résultat avec une animation simple
@@ -479,7 +479,7 @@ async function spinRoulette(client, interaction, game, withReplay = true) {
             { name: '💰 Résultat', value: `La bille s'est arrêtée sur ${winningNumber.number} ${getColorEmoji(winningNumber.color)}` },
             { name: '💸 Gains', value: resultMessage }
         )
-        .setFooter({ text: `Solde actuel: ${money} ${mersecoinsEmoji}` });
+        .setFooter({ text: `Solde actuel: ${formatNombre(money)} Mersecoins` });
 
     await interaction.editReply({
         embeds: [finalEmbed],
@@ -620,7 +620,7 @@ function createBetEmbed(title, description, betAmount) {
         .setDescription(description)
         .setColor('#1E90FF')
         .addFields(
-            { name: '💰 Mise', value: `${betAmount} ${mersecoinsEmoji}`, inline: true }
+            { name: '💰 Mise', value: `${formatNombre(betAmount)} ${mersecoinsEmoji}`, inline: true }
         );
 }
 

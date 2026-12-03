@@ -6,6 +6,14 @@ module.exports.mersecoinsEmoji = "<:mersecoins:1577799819362041856>";
 /** Image de la pièce MerseCoins (pieds de page des embeds) : l'emoji servi par le CDN Discord. */
 module.exports.mersecoinsIcon = "https://cdn.discordapp.com/emojis/1577799819362041856.png";
 
+// Affiche un nombre avec un espace tous les 3 chiffres : 1000 -> "1 000"
+module.exports.formatNombre = (n) => {
+    const num = Number(n);
+    if (n === null || n === undefined || n === '' || !Number.isFinite(num)) return n;
+    const [entier, decimales] = String(num).split('.');
+    return entier.replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (decimales ? '.' + decimales : '');
+};
+
 /**
  * 
  * @param {Object} o Un objet json contenant au maximum les paramètres suivant : {
