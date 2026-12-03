@@ -5,6 +5,10 @@ const { stopIntervalEventAndPoint } = require("../../function/streamEventAndPoin
 const db = require('../../function/db');
 const { addMerseCoins } = require("../../function/merseCoinsFunction");
 
+/**
+ * @param {import('twitchrequest').Client} twitch
+ * @param {import('../../types/twitch').StreamData} streamData
+ */
 module.exports = async (twitch, streamData) => {
     logger.warn('[TWITCH] Fin du live de Mersedi detecter');
     stopIntervalEventAndPoint();
@@ -45,4 +49,31 @@ module.exports = async (twitch, streamData) => {
     }
     twitchBdd.listeUserPresentOneTime = [];
     saveBdd("twitch.json", twitchBdd);
+
+    await fetch('http://127.0.0.1:3000/mersegang/v1/internal/live', {
+        method: 'POST',
+        headers: {
+            'Authorization': `Bearer ${process.env.API_TOKEN}`,
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            live: false
+        })
+    }).catch((err) => {
+        logger.error('Appel api fin de stream impossible pour le website')
+    }).then(() => {
+        console.log('[API] Envoie de la fin de stream')
+    });
+
+    await fetch('http://127.0.0.1:3000/mersegang/v1/internal/bingo/end', {
+        method: 'POST',
+        headers: {
+            'Authorization': `Bearer ${process.env.API_TOKEN}`,
+            'Content-Type': 'application/json'
+        },
+    }).catch((err) => {
+        logger.error('[API] Erreur lors de la fin du bingo')
+    }).then(() => {
+        console.log('[API] Envoie de fin du bingo')
+    });
 }

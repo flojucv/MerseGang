@@ -1,16 +1,17 @@
 module.exports = async (client, interaction) => {
-    if(client.activeGamesBlackjack.get(interaction.user.id)) {
-        client.activeGamesBlackjack.delete(interaction.user.id);
-    }
-    if(client.activeGamesRoulette.get(interaction.user.id)) {
-        client.activeGamesRoulette.delete(interaction.user.id);
-    }
-    if(client.activeGamesSlots.get(interaction.user.id)) {
-        client.activeGamesSlots.delete(interaction.user.id);
+    const userId = interaction.user.id;
+
+    // Supprimer la partie PUIS arrêter son collecteur
+    // (dans cet ordre : le collecteur voit que la partie n'existe plus et ne fait rien)
+    for (const games of [client.activeGamesBlackjack, client.activeGamesRoulette, client.activeGamesSlots]) {
+        const game = games?.get(userId);
+        if (!game) continue;
+        games.delete(userId);
+        game.collector?.stop('debug');
     }
 
     return interaction.reply({
-        content: `**<@${interaction.user.id}>**, vos parties en cours de Mersino ont été supprimées.`,
+        content: `**<@${userId}>**, vos parties en cours de Mersino ont été supprimées.`,
         ephemeral: true
     });
 }

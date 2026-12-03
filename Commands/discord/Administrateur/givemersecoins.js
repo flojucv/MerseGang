@@ -1,6 +1,6 @@
 const { PermissionsBitField, ApplicationCommandOptionType } = require('discord.js');
 const db = require('../../../function/db');
-const { addMerseCoins } = require('../../../function/merseCoinsFunction');
+const { addMerseCoins, mersecoinsEmoji } = require('../../../function/merseCoinsFunction');
 
 module.exports.runSlash = async (client, interaction) => {
     if (!interaction.member.permissions.has(PermissionsBitField.Flags.BanMembers)) return interaction.reply({ content: "❌| Vous n'avez pas la permissions d'utilisez cette commande.", ephemeral: true });
@@ -15,7 +15,7 @@ module.exports.runSlash = async (client, interaction) => {
     if(response.length > 1) return interaction.reply({ content: "❌| Plusieur utilisateur trouver.", ephemeral: true });
 
     addMerseCoins(response[0].twitch, parseInt(nombre), true);
-    interaction.reply({ content: `✅| ${nombre} <:mersecoins:1135490066194645002> ont été donné a ${target.tag}.`, ephemeral: true });
+    interaction.reply({ content: `✅| ${nombre} ${mersecoinsEmoji} ont été donné a ${target.tag}.`, ephemeral: true });
 }
 
 module.exports.help = {

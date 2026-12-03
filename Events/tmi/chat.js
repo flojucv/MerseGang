@@ -5,9 +5,10 @@ const db = require('../../function/db');
 const { prefix } = require('../../bdd/config.json');
 const logger = require('../../function/logger');
 const ms = require('ms');
+const config = require('../../bdd/config.json')
 
 module.exports = async (twitchBot, channel, user, message, self) => {
-    if(self || user.username=== "MerseGang" || channel != "#mersedi_") return;
+    if(self || user.username=== "MerseGang" || channel != config.channels[0]) return;
 
     if(twitchBdd.unEvent) {
         const sqlSearchAccount = "SELECT * FROM compte WHERE twitch = ?";

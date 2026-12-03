@@ -1,8 +1,31 @@
+const logger = require("./function/logger");
 const client = require('./Connect/discordConnect');
 const twitchBot = require('./Connect/tmiConnect');
 const twitch = require('./Connect/twitchRequestConnect');
 const fs = require('fs');
 const { logFile } = require('./function/logs');
+
+/*-------------GESTION DES ERREURS--------------*/
+// Toute erreur non attrapée est enregistrée dans les logs au lieu de passer inaperçue
+// (ou de faire tomber le bot).
+process.on('unhandledRejection', (reason) => {
+    logger.error('[Process] Promesse rejetée non gérée:', reason instanceof Error ? reason : new Error(String(reason)));
+});
+process.on('uncaughtException', (error) => {
+    logger.error('[Process] Exception non gérée:', error);
+});
+
+client.on('error', (error) => logger.error('[Discord] Erreur du client:', error));
+client.on('warn', (message) => logger.warn(`[Discord] ${message}`));
+
+// Rate limit Discord : le bot doit attendre avant de pouvoir répondre
+client.rest.on('rateLimited', (info) => {
+    logger.warn(`[Discord] Rate limit ${info.global ? 'GLOBAL ' : ''}sur ${info.method} ${info.route} : attente de ${info.timeToReset} ms (limite ${info.limit})`);
+});
+// Requêtes invalides (40x) : au-delà de 10 000 en 10 min, Discord bloque le bot temporairement
+client.rest.on('invalidRequestWarning', (info) => {
+    logger.warn(`[Discord] ${info.count} requêtes invalides sur les 10 dernières minutes (blocage à 10 000), réinitialisation dans ${info.remainingTime} ms`);
+});
 
 /*-------------CONST FOLDERS--------------*/
 const dirCmdDiscord = "./Commands/discord/";
@@ -76,7 +99,7 @@ fs.readdir(dirCmdTwitch, (error, f) => {
 })
 
 fs.readdir(dirEventTmi, (error, f) => {
-    if (error) console.error(error);
+    if (error) logger.error(error);
     console.log(`┌────────────────────────────────┐\n│          EVENTS TWITCH         │\n├───────────────────────────┬────┤`);
 
     f.forEach((f) => {
@@ -92,7 +115,7 @@ fs.readdir(dirEventTmi, (error, f) => {
 // /-----------------TWITCH CONFIG-------------------\ \\
 
 fs.readdir(dirEventTwitchRequest, (error, f) => {
-    if (error) console.error(error);
+    if (error) logger.error(error);
     console.log(`┌────────────────────────────────┐\n│         EVENTS TWITCH R        │\n├───────────────────────────┬────┤`);
 
     f.forEach((f) => {
@@ -104,3 +127,7 @@ fs.readdir(dirEventTwitchRequest, (error, f) => {
     console.log("└───────────────────────────┴────┘");
 
 })
+
+// /-----------------SHOP-------------------\ \\
+// Annonce dans le chat Twitch chaque achat (site, Discord ou Twitch), reçu via le WebSocket de l'API
+//require('./function/shopApi').startPurchaseAnnouncer();

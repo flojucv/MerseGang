@@ -1,3 +1,4 @@
+const logger = require("../../../function/logger");
 const { EmbedBuilder, ButtonBuilder, ButtonStyle, ActionRowBuilder, ApplicationCommandOptionType } = require('discord.js');
 const { getMerseCoins, addMerseCoins, addStats } = require('../../../function/merseCoinsFunction');
 const ms = require('ms');
@@ -19,18 +20,6 @@ module.exports.runSlash = async (client, interaction) => {
         });
     }
 
-    // Vérifier si l'utilisateur a assez d'argent
-    const userMoney = await getMerseCoins(userId);
-    if (userMoney < bet) {
-        return interaction.reply({
-            content: `❌| Vous n'avez pas assez d'argent. Solde actuel: ${userMoney} Mersecoins`,
-            ephemeral: true
-        });
-    }
-
-    // Déduire la mise du solde de l'utilisateur
-    await addMerseCoins(userId, -bet, false, 'discord');
-
     // Initialiser une nouvelle partie
     const game = {
         bet,
@@ -39,9 +28,33 @@ module.exports.runSlash = async (client, interaction) => {
         deck: createShuffledDeck(),
         gameEnded: false,
         playerStood: false,
+        busy: false,
         interactionMessage: null, // Pour stocker la référence au message d'interaction
         collector: null // Pour stocker le collecteur de composants
     };
+
+    // Réserver la place TOUT DE SUITE (avant tout await) : un 2e /blackjack lancé
+    // en même temps tombera sur "partie déjà en cours".
+    client.activeGamesBlackjack.set(userId, game);
+
+    try {
+        // Vérifier si l'utilisateur a assez d'argent
+        const userMoney = await getMerseCoins(userId);
+        if (userMoney < bet) {
+            client.activeGamesBlackjack.delete(userId);
+            return interaction.reply({
+                content: `❌| Vous n'avez pas assez d'argent. Solde actuel: ${userMoney} Mersecoins`,
+                ephemeral: true
+            });
+        }
+
+        // Déduire la mise du solde de l'utilisateur
+        await addMerseCoins(userId, -bet, false, 'discord');
+    } catch (error) {
+        client.activeGamesBlackjack.delete(userId);
+        logger.error("Erreur au lancement du blackjack:", error);
+        return;
+    }
 
     // Distribution initiale
     game.playerHand.push(dealCard(game.deck));
@@ -49,16 +62,76 @@ module.exports.runSlash = async (client, interaction) => {
     game.playerHand.push(dealCard(game.deck));
     game.dealerHand.push(dealCard(game.deck));
 
-    // Enregistrer la partie
-    client.activeGamesBlackjack.set(userId, game);
-
     // Vérifier si le joueur a un Blackjack naturel
     if (calculateHandValue(game.playerHand) === 21) {
         await handlePlayerBlackjack(client, interaction, userId, game);
-    } else {
-        // Afficher l'état du jeu
-        await displayGameState(client, interaction, game);
+        return;
     }
+
+    // Afficher l'état du jeu
+    try {
+        game.interactionMessage = await displayGameState(client, interaction, game);
+    } catch (error) {
+        // Le message n'a pas pu être envoyé : on libère la place et on rembourse
+        client.activeGamesBlackjack.delete(userId);
+        await addMerseCoins(userId, bet, false, 'discord');
+        logger.error("Erreur à l'affichage du blackjack:", error);
+        return;
+    }
+
+    // Créer le collecteur UNE SEULE FOIS pour toute la partie
+    const collector = game.interactionMessage.createMessageComponentCollector({
+        filter: i => ['hit', 'stand', 'double'].includes(i.customId) && i.user.id === userId,
+        idle: ms('5m') // 5 min sans action -> partie perdue (relancé à chaque clic)
+    });
+    game.collector = collector;
+
+    collector.on('collect', async i => {
+        // Clic pendant qu'une action est en cours -> ignoré
+        if (game.busy || game.gameEnded) return i.deferUpdate().catch(() => { });
+        game.busy = true;
+
+        try {
+            await i.deferUpdate();
+
+            switch (i.customId) {
+                case 'hit':
+                    await handleHit(client, interaction, userId, game);
+                    break;
+                case 'stand':
+                    await handleStand(client, interaction, userId, game);
+                    break;
+                case 'double':
+                    // Doubler n'est possible qu'avec les 2 premières cartes
+                    if (game.playerHand.length === 2) await handleDouble(client, interaction, userId, game);
+                    break;
+            }
+
+            if (game.gameEnded) collector.stop('ended');
+        } catch (error) {
+            logger.error("Erreur lors du traitement de l'action:", error);
+        } finally {
+            game.busy = false;
+        }
+    });
+
+    collector.on('end', async (collected, reason) => {
+        try {
+            // Seulement pour CETTE partie, et seulement si elle n'est pas finie
+            if (client.activeGamesBlackjack.get(userId) !== game || game.gameEnded) return;
+
+            // Temps écoulé : la partie est perdue (pas de remboursement)
+            await handleBust(client, interaction, userId, game);
+
+            const timeoutEmbed = new EmbedBuilder()
+                .setTitle('⏰| Temps écoulé!')
+                .setColor('#FF0000')
+                .setDescription('Vous avez pris trop de temps pour agir. La partie est terminée.');
+            await interaction.followUp({ embeds: [timeoutEmbed], ephemeral: true }).catch(() => { });
+        } catch (error) {
+            logger.error("Erreur lors de la fin du collecteur:", error);
+        }
+    });
 };
 
 // Fonctions utilitaires pour le jeu
@@ -133,7 +206,7 @@ async function handlePlayerBlackjack(client, interaction, userId, game) {
     }
 
     // Mettre à jour l'argent de l'utilisateur
-    const gains = await addMerseCoins(userId, winnings, true, 'discord');
+    const gains = await addMerseCoins(userId, winnings, winnings > game.bet, 'discord');
     await addStats('blackjack', game.bet, userId, (winnings == 0) ? 'loose' : (winnings > game.bet) ? 'win' : 'draw');
     resultMessage = resultMessage.replace('{winnings}', gains);
 
@@ -199,106 +272,11 @@ async function displayGameState(client, interaction, game) {
         components.push(row);
     }
 
-    // Envoi initial ou mise à jour du message
-    let messageResponse;
+    // Envoi initial ou mise à jour du message (n'ouvre JAMAIS de collecteur)
     if (interaction.replied || interaction.deferred) {
-        messageResponse = await interaction.editReply({ embeds: [embed], components });
-    } else {
-        messageResponse = await interaction.reply({ embeds: [embed], components, fetchReply: true });
+        return interaction.editReply({ embeds: [embed], components });
     }
-
-    // Stocker la référence au message pour les mises à jour futures
-    game.interactionMessage = messageResponse;
-
-    // Enregistrer le collecteur dans l'objet game pour pouvoir y accéder ailleurs
-    if (!game.gameEnded && !game.playerStood) {
-        // Créer un nouveau collecteur sur l'interaction elle-même pour une meilleure fiabilité
-        const collector = interaction.channel.createMessageComponentCollector({
-            filter: i => ['hit', 'stand', 'double'].includes(i.customId) && 
-                        i.user.id === interaction.user.id &&
-                        i.message.id === messageResponse.id,
-            time: ms('5m') // Augmentation du temps à 5 minutes
-        });
-
-        // Stocker le collecteur dans l'objet game
-        game.collector = collector;
-
-        collector.on('collect', async i => {
-            try {
-                const userId = i.user.id;
-                const game = client.activeGamesBlackjack.get(userId);
-
-                if (!game) {
-                    await i.reply({ content: '❌ Cette partie n\'existe plus.', ephemeral: true });
-                    collector.stop();
-                    return;
-                }
-
-                // Répondre immédiatement à l'interaction pour éviter l'erreur
-                try {
-                    await i.deferUpdate();
-                } catch (err) {
-                    // Tenter une approche alternative si deferUpdate échoue
-                    try {
-                        await i.reply({ content: "Traitement en cours...", ephemeral: true });
-                    } catch (replyErr) {
-                        return; // Abandonner cette interaction si les deux méthodes échouent
-                    }
-                }
-
-                // Traiter l'action
-                switch (i.customId) {
-                    case 'hit':
-                        await handleHit(client, interaction, userId, game);
-                        break;
-                    case 'stand':
-                        await handleStand(client, interaction, userId, game);
-                        break;
-                    case 'double':
-                        await handleDouble(client, interaction, userId, game);
-                        break;
-                }
-
-                // Si la partie est terminée, arrêter le collecteur
-                if (game.gameEnded) {
-                    collector.stop();
-                }
-            } catch (error) {
-                console.error("Erreur lors du traitement de l'action:", error);
-            }
-        });
-
-        collector.on('end', async (collected, reason) => {
-            try {
-                const game = client.activeGamesBlackjack.get(interaction.user.id);
-                if (game && !game.gameEnded) {
-                    // Si le collecteur se termine sans action, gérer la fin de la partie
-                    game.gameEnded = true;
-                    await handleBust(client, interaction, interaction.user.id, game);
-                    // Créer un embed pour indiquer que le temps est écoulé
-                    const timeoutEmbed = new EmbedBuilder()
-                        .setTitle('⏰| Temps écoulé!')
-                        .setColor('#FF0000')
-                        .setDescription('Vous avez pris trop de temps pour agir. La partie est terminée.');
-                    await interaction.followUp({ embeds: [timeoutEmbed], ephemeral: true });
-
-                    addMerseCoins(interaction.user.id, game.bet, false, 'discord');
-                    // Supprimer la partie
-                    client.activeGamesBlackjack.delete(interaction.user.id);
-                    // Arrêter le collecteur
-                    if (game.collector) {
-                        try {
-                            game.collector.stop();
-                        } catch (err) {
-                            console.error("Erreur lors de l'arrêt du collecteur:", err);
-                        }
-                    }
-                }
-            } catch (error) {
-                console.error("Erreur lors de la fin du collecteur:", error);
-            }
-        });
-    }
+    return interaction.reply({ embeds: [embed], components, fetchReply: true });
 }
 
 // Gérer l'action "Tirer"
@@ -316,7 +294,7 @@ async function handleHit(client, interaction, userId, game) {
             await displayGameState(client, interaction, game);
         }
     } catch (error) {
-        console.error("Erreur dans handleHit:", error);
+        logger.error("Erreur dans handleHit:", error);
     }
 }
 
@@ -326,7 +304,7 @@ async function handleStand(client, interaction, userId, game) {
         game.playerStood = true;
         await handleDealerTurn(client, interaction, userId, game);
     } catch (error) {
-        console.error("Erreur dans handleStand:", error);
+        logger.error("Erreur dans handleStand:", error);
     }
 }
 
@@ -361,7 +339,7 @@ async function handleDouble(client, interaction, userId, game) {
             await handleDealerTurn(client, interaction, userId, game);
         }
     } catch (error) {
-        console.error("Erreur dans handleDouble:", error);
+        logger.error("Erreur dans handleDouble:", error);
     }
 }
 
@@ -376,7 +354,7 @@ async function handleBust(client, interaction, userId, game) {
             try {
                 game.collector.stop();
             } catch (err) {
-                console.error("Erreur lors de l'arrêt du collecteur:", err);
+                logger.error("Erreur lors de l'arrêt du collecteur:", err);
             }
         }
 
@@ -406,19 +384,19 @@ async function handleBust(client, interaction, userId, game) {
         try {
             await interaction.editReply({ embeds: [embed], components: [] });
         } catch (err) {
-            console.error("Erreur lors de l'édition du message:", err);
+            logger.error("Erreur lors de l'édition du message:", err);
             // Tenter d'envoyer un nouveau message si l'édition échoue
             try {
                 await interaction.followUp({ embeds: [embed], ephemeral: true });
             } catch (followUpErr) {
-                console.error("Erreur lors de l'envoi du followUp:", followUpErr);
+                logger.error("Erreur lors de l'envoi du followUp:", followUpErr);
             }
         }
 
         // Supprimer la partie
         client.activeGamesBlackjack.delete(userId);
     } catch (error) {
-        console.error("Erreur dans handleBust:", error);
+        logger.error("Erreur dans handleBust:", error);
     }
 }
 
@@ -433,7 +411,7 @@ async function handleDealerTurn(client, interaction, userId, game) {
         // Déterminer le résultat
         await determineWinner(client, interaction, userId, game);
     } catch (error) {
-        console.error("Erreur dans handleDealerTurn:", error);
+        logger.error("Erreur dans handleDealerTurn:", error);
     }
 }
 
@@ -447,7 +425,7 @@ async function determineWinner(client, interaction, userId, game) {
             try {
                 game.collector.stop();
             } catch (err) {
-                console.error("Erreur lors de l'arrêt du collecteur:", err);
+                logger.error("Erreur lors de l'arrêt du collecteur:", err);
             }
         }
 
@@ -501,19 +479,19 @@ async function determineWinner(client, interaction, userId, game) {
         try {
             await interaction.editReply({ embeds: [embed], components: [] });
         } catch (err) {
-            console.error("Erreur lors de l'édition du message:", err);
+            logger.error("Erreur lors de l'édition du message:", err);
             // Tenter d'envoyer un nouveau message si l'édition échoue
             try {
                 await interaction.followUp({ embeds: [embed], ephemeral: true });
             } catch (followUpErr) {
-                console.error("Erreur lors de l'envoi du followUp:", followUpErr);
+                logger.error("Erreur lors de l'envoi du followUp:", followUpErr);
             }
         }
 
         // Supprimer la partie
         client.activeGamesBlackjack.delete(userId);
     } catch (error) {
-        console.error("Erreur dans determineWinner:", error);
+        logger.error("Erreur dans determineWinner:", error);
     }
 }
 

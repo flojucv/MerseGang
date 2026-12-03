@@ -1,6 +1,7 @@
+const logger = require("../../../function/logger");
 const { EmbedBuilder, ApplicationCommandOptionType } = require("discord.js");
 const db = require('../../../function/db');
-const { addMerseCoins, mersecoinsEmoji } = require("../../../function/merseCoinsFunction");
+const { addMerseCoins, mersecoinsEmoji, mersecoinsIcon } = require("../../../function/merseCoinsFunction");
 
 module.exports.runSlash = async(client, interaction) => {
     const user = interaction.options.getUser("utilisateur");
@@ -19,17 +20,17 @@ module.exports.runSlash = async(client, interaction) => {
     await addMerseCoins(user.id, amount, false, "discord");
 
     const embed = new EmbedBuilder()
-        .setFooter({ text: "MerseCoins SYSTEM", iconURL: "https://cdn.discordapp.com/attachments/1069524271946268672/1135491536126230628/mersecoins.png" })
+        .setFooter({ text: "MerseCoins SYSTEM", iconURL: mersecoinsIcon })
         .setColor("Purple")
         .setDescription(`Vous avez donné **${amount}** ${mersecoinsEmoji} à ${user.tag}.`);
     interaction.reply({ embeds: [embed], ephemeral: true });
 
     const embedUser = new EmbedBuilder()
-        .setFooter({ text: "MerseCoins SYSTEM", iconURL: "https://cdn.discordapp.com/attachments/1069524271946268672/1135491536126230628/mersecoins.png" })
+        .setFooter({ text: "MerseCoins SYSTEM", iconURL: mersecoinsIcon })
         .setColor("Purple")
         .setDescription(`Vous avez reçu **${amount}** ${mersecoinsEmoji} de ${firstUser.tag}.`);
     user.send({ embeds: [embedUser] }).catch(err => {
-        console.error(`Impossible d'envoyer un message à ${user.tag} : ${err}`);
+        logger.error(`Impossible d'envoyer un message à ${user.tag} : ${err}`);
         interaction.followUp({ content: `❌| Impossible d'envoyer un message à ${user.tag}.`, ephemeral: true });
     });
     return;

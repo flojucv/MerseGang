@@ -2,7 +2,9 @@ const db = require('./db');
 const { saveBdd } = require('./bdd.js');
 const config = require('../bdd/config.json');
 
-module.exports.mersecoinsEmoji = "<:mersecoins:1135490066194645002>";
+module.exports.mersecoinsEmoji = "<:mersecoins:1577799819362041856>";
+/** Image de la pièce MerseCoins (pieds de page des embeds) : l'emoji servi par le CDN Discord. */
+module.exports.mersecoinsIcon = "https://cdn.discordapp.com/emojis/1577799819362041856.png";
 
 /**
  * 

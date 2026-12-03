@@ -2,6 +2,20 @@ const { addMerseCoins } = require("../../function/merseCoinsFunction");
 const twitchJson = require('../../bdd/twitch.json');
 const db = require('../../function/db');
 const { saveBdd } = require("../../function/bdd");
+const logger = require("../../function/logger");
+require('dotenv').config();
+
+/** Prévient l'API : l'overlay OBS /overlay/quitte-ou-double joue l'animation (selon le montant). */
+function annoncerGain(pseudo, montant) {
+    fetch('http://127.0.0.1:3000/mersegang/v1/internal/qod', {
+        method: 'POST',
+        headers: {
+            'Authorization': `Bearer ${process.env.API_TOKEN}`,
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ pseudo, montant, x: 2 })
+    }).catch((err) => logger.error(`[API] Animation quitte ou double non envoyée : ${err.message}`));
+}
 
 
 module.exports.run = async (client, channel, user, message, self, args) => {
@@ -23,6 +37,7 @@ module.exports.run = async (client, channel, user, message, self, args) => {
     switch (definirChoix) {
         case 'gagner':
             const gains = await addMerseCoins(response[0].twitch, mise * 2, true);
+            annoncerGain(user['display-name'] || response[0].twitch, gains);
             return client.action(channel, `✅| Vous avez gagné ! Vous avez gagné ${gains} MerseCoins`);
         case 'perdue':
             twitchJson.qod += mise;

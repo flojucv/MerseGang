@@ -1,3 +1,4 @@
+const logger = require("./logger");
 const config = require('../bdd/config.json');
 const twitchJson = require('../bdd/twitch.json');
 const twitchBot = require('../Connect/tmiConnect');
@@ -5,6 +6,8 @@ const { saveBdd } = require('./bdd');
 const db = require('./db');
 const { addMerseCoins, strRandom } = require('./merseCoinsFunction');
 const ms = require('ms');
+const twitchRequest = require('../Connect/twitchRequestConnect')
+require('dotenv').config()
 
 let intervalMersecoins;
 let intervalEvent;
@@ -39,6 +42,24 @@ module.exports.startIntervalEventAndPoint = () => {
             }
         });
         console.log("───────────────────────────────");
+
+        const streamData = await twitchRequest.getStream(config.channels[0].slice(1))
+        await fetch('http://127.0.0.1:3000/mersegang/v1/internal/live', {
+            headers: {
+                "Authorization": `Bearer ${process.env.API_TOKEN}`,
+                'Content-Type': 'application/json'
+            },
+            method: 'POST',
+            body: JSON.stringify({
+                live: true,
+                game: streamData.game,
+                title: streamData.title,
+                viewers: streamData.viewers,
+                startedAt: streamData.date
+            })
+        }).catch((err) => {
+            logger.error('Envoie des données a l\'api impossible : ', err.message)
+        } )
     }, ms("1m"));
 
     intervalEvent = setInterval(async () => {

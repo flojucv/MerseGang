@@ -1,5 +1,7 @@
+const logger = require("../../../function/logger");
 const { EmbedBuilder, ButtonBuilder, ButtonStyle, ActionRowBuilder, ApplicationCommandOptionType, StringSelectMenuBuilder, StringSelectMenuOptionBuilder } = require('discord.js');
 const { getMerseCoins, addMerseCoins, addStats, mersecoinsEmoji } = require('../../../function/merseCoinsFunction');
+const ms = require('ms');
 
 // Configuration de la roulette
 const ROULETTE_NUMBERS = [
@@ -42,23 +44,44 @@ module.exports.runSlash = async (client, interaction) => {
     const userId = interaction.user.id;
     const betAmount = interaction.options.getInteger('mise');
 
-    // Vérifier si l'utilisateur a assez d'argent
-    const userMoney = await getMerseCoins(userId);
-    if (userMoney < betAmount) {
-        return interaction.reply({
-            content: `❌ Vous n'avez pas assez d'argent. Solde actuel: ${userMoney} ${mersecoinsEmoji}`,
-            ephemeral: true
-        });
-    }
-
     // Vérifie si une partie est déjà en cours
-    if (client.activeGamesRoulette && client.activeGamesRoulette.has(userId)) {
+    if (client.activeGamesRoulette.has(userId)) {
         return interaction.reply({
             content: '❌ Vous avez déjà une partie de roulette en cours!',
             ephemeral: true
         });
     }
 
+    const game = {
+        betAmount,
+        userId,
+        interactionMessage: null,
+        collector: null,
+        processingAction: false,
+        selected: false, // true = la mise a été prélevée
+        spun: false      // true = la roulette a été lancée
+    };
+
+    // Réserver la place TOUT DE SUITE (avant tout await) : un 2e /roulette lancé
+    // en même temps tombera sur "partie déjà en cours".
+    client.activeGamesRoulette.set(userId, game);
+
+    // Vérifier si l'utilisateur a assez d'argent
+    let userMoney;
+    try {
+        userMoney = await getMerseCoins(userId);
+    } catch (error) {
+        client.activeGamesRoulette.delete(userId);
+        logger.error("Erreur au lancement de la roulette:", error);
+        return;
+    }
+    if (userMoney < betAmount) {
+        client.activeGamesRoulette.delete(userId);
+        return interaction.reply({
+            content: `❌ Vous n'avez pas assez d'argent. Solde actuel: ${userMoney} ${mersecoinsEmoji}`,
+            ephemeral: true
+        });
+    }
 
     // Créer l'embed pour choisir le type de pari
     const embed = new EmbedBuilder()
@@ -115,38 +138,28 @@ module.exports.runSlash = async (client, interaction) => {
     const row = new ActionRowBuilder().addComponents(betTypeSelect);
 
     // Répondre avec le menu de sélection
-    const response = await interaction.reply({
-        embeds: [embed],
-        components: [row],
-        fetchReply: true
-    });
-
-    // Initialiser la partie et stocker les informations
-    if (!client.activeGamesRoulette) {
-        client.activeGamesRoulette = new Map();
+    try {
+        game.interactionMessage = await interaction.reply({
+            embeds: [embed],
+            components: [row],
+            fetchReply: true
+        });
+    } catch (error) {
+        client.activeGamesRoulette.delete(userId);
+        logger.error("Erreur à l'affichage de la roulette:", error);
+        return;
     }
 
-    const game = {
-        betAmount,
-        userId,
-        interactionMessage: response,
-        processingAction: false,
-        selected: false // Indique si un choix a déjà été fait
-    };
-
-    client.activeGamesRoulette.set(userId, game);
-
-    // Créer le collecteur pour le menu de sélection
-    const collector = interaction.channel.createMessageComponentCollector({
-        filter: i => i.user.id === userId && i.message.id === response.id,
-        time: 60000 // 1 minute pour choisir
+    // Créer le collecteur (une seule fois, sur ce message)
+    const collector = game.interactionMessage.createMessageComponentCollector({
+        filter: i => i.user.id === userId,
+        idle: ms('2m') // 2 min sans action (relancé à chaque clic)
     });
+    game.collector = collector;
 
     collector.on('collect', async i => {
         try {
-            const game = client.activeGamesRoulette.get(userId);
-
-            if (!game) {
+            if (client.activeGamesRoulette.get(userId) !== game || game.spun) {
                 await i.reply({ content: '❌ Cette partie n\'existe plus.', ephemeral: true });
                 collector.stop();
                 return;
@@ -195,51 +208,72 @@ module.exports.runSlash = async (client, interaction) => {
 
             } else if (i.customId === 'spin-roulette') {
                 await i.deferUpdate();
-                await spinRoulette(client, interaction, game);
+                if (game.selected) await spinRoulette(client, interaction, game);
             }
 
             game.processingAction = false;
         } catch (error) {
-            console.error("Erreur dans le collecteur de la roulette:", error);
-            const game = client.activeGamesRoulette.get(userId);
-            if (game) game.processingAction = false;
+            logger.error("Erreur dans le collecteur de la roulette:", error);
+            game.processingAction = false;
         }
     });
 
 
     collector.on('end', async (collected, reason) => {
-        if (reason === 'time' && client.activeGamesRoulette.has(userId)) {
-            const game = client.activeGamesRoulette.get(userId);
-            if (!game.selected) {
-                try {
-                    await interaction.followUp({
-                        content: "⏱️ Le temps pour placer votre pari est écoulé. Votre mise vous est remboursée.",
-                        ephemeral: true
-                    });
+        try {
+            // Seulement pour CETTE partie, et seulement si la roulette n'a pas été lancée
+            if (client.activeGamesRoulette.get(userId) !== game || game.spun) return;
+            if (reason !== 'idle') return;
 
-                    // Rembourser la mise
-                    client.activeGamesRoulette.delete(userId);
-
-                    try {
-                        await interaction.editReply({
-                            embeds: [
-                                new EmbedBuilder()
-                                    .setTitle('🎰 Roulette - Annulée')
-                                    .setDescription('Partie annulée : temps écoulé')
-                                    .setColor('#FF0000')
-                            ],
-                            components: []
-                        });
-                    } catch (err) {
-                        console.error("Erreur lors de la mise à jour du message:", err);
-                    }
-                } catch (err) {
-                    console.error("Erreur lors de l'envoi du message de timeout:", err);
-                }
+            if (game.selected) {
+                // La mise est déjà prélevée : on lance la roulette automatiquement
+                await spinRoulette(client, interaction, game);
+                return;
             }
+
+            // Aucun pari placé : rien n'a été prélevé, on annule simplement
+            client.activeGamesRoulette.delete(userId);
+            await interaction.editReply({
+                embeds: [
+                    new EmbedBuilder()
+                        .setTitle('🎰 Roulette - Annulée')
+                        .setDescription('Partie annulée : temps écoulé. Aucune mise n\'a été prélevée.')
+                        .setColor('#FF0000')
+                ],
+                components: []
+            }).catch(() => { });
+        } catch (error) {
+            logger.error("Erreur lors de la fin du collecteur de la roulette:", error);
         }
     });
 };
+
+// Prélever la mise au moment où le pari est placé (en revérifiant le solde).
+// Renvoie false si le pari a déjà été placé ou si le solde est insuffisant.
+async function placeBet(client, game) {
+    if (game.selected) return false;
+
+    const money = await getMerseCoins(game.userId);
+    if (money < game.betAmount) {
+        // Solde insuffisant (dépensé ailleurs entre-temps) : on annule la partie
+        client.activeGamesRoulette.delete(game.userId);
+        game.collector?.stop('nomoney');
+        return false;
+    }
+
+    game.selected = true;
+    await addMerseCoins(game.userId, -game.betAmount, false, 'discord');
+    return true;
+}
+module.exports.placeBet = placeBet;
+
+function noMoneyEmbed(betAmount) {
+    return new EmbedBuilder()
+        .setTitle('🎰 Roulette - Annulée')
+        .setDescription(`❌ Vous n'avez plus assez d'argent pour miser ${betAmount} ${mersecoinsEmoji}.`)
+        .setColor('#FF0000');
+}
+module.exports.noMoneyEmbed = noMoneyEmbed;
 
 async function handleBetTypeSelection(client, interaction, i, game) {
     const betType = i.values[0];
@@ -291,12 +325,16 @@ async function handleBetTypeSelection(client, interaction, i, game) {
 }
 
 async function handleBetOptionSelection(client, interaction, i, game) {
-    const optionId = i.customId.replace('bet-option-', '');
-    game.betOption = optionId;
-    game.selected = true;
+    if (game.selected) return; // pari déjà placé
 
-    // Déduire la mise du solde de l'utilisateur
-    await addMerseCoins(game.userId, -game.betAmount, false, 'discord');
+    const optionId = i.customId.replace('bet-option-', '');
+
+    // Prélever la mise (avec revérification du solde)
+    if (!(await placeBet(client, game))) {
+        await interaction.editReply({ embeds: [noMoneyEmbed(game.betAmount)], components: [] });
+        return;
+    }
+    game.betOption = optionId;
 
     // Modifier le message pour montrer le choix fait
     const betTypeText = getBetTypeText(game.betType);
@@ -326,6 +364,10 @@ async function handleBetOptionSelection(client, interaction, i, game) {
 }
 
 async function spinRoulette(client, interaction, game) {
+    if (game.spun) return; // jamais deux lancers pour la même mise
+    game.spun = true;
+    game.collector?.stop('spun');
+
     // Sélectionner un numéro aléatoire de la roulette
     const winningNumber = ROULETTE_NUMBERS[Math.floor(Math.random() * ROULETTE_NUMBERS.length)];
 

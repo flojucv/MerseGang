@@ -9,7 +9,9 @@ const client = new Discord.Client({
         GatewayIntentBits.MessageContent,
         GatewayIntentBits.GuildMembers,
         GatewayIntentBits.GuildMessageReactions,
-    ]
+    ],
+    // Émet "invalidRequestWarning" toutes les 500 requêtes invalides (loggé dans index.js)
+    rest: { invalidRequestWarningInterval: 500 }
 });
 client.login(process.env.Token);
 client.commands = new Discord.Collection();

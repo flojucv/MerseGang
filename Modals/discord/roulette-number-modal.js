@@ -1,4 +1,3 @@
-const { addMerseCoins } = require('../../function/merseCoinsFunction');
 const { EmbedBuilder, ButtonBuilder, ActionRowBuilder, ButtonStyle } = require('discord.js');
 const { mersecoinsEmoji } = require('../../function/merseCoinsFunction');
 
@@ -41,11 +40,19 @@ module.exports = async (client, interaction) => {
         return;
     }
 
-    game.betOption = number.toString();
-    game.selected = true;
+    // Pari déjà placé, ou ce n'est pas un pari sur un numéro
+    if (game.selected || game.betType !== BET_TYPES.NUMBER) {
+        await interaction.reply({ content: '❌ Votre pari est déjà placé.', ephemeral: true });
+        return;
+    }
 
-    // Déduire la mise
-    await addMerseCoins(game.userId, -game.betAmount, false, 'discord');
+    // Prélever la mise (avec revérification du solde)
+    const { placeBet, noMoneyEmbed } = require('../../Commands/discord/Mersino/roulette');
+    if (!(await placeBet(client, game))) {
+        await interaction.update({ embeds: [noMoneyEmbed(game.betAmount)], components: [] });
+        return;
+    }
+    game.betOption = number.toString();
 
     // Afficher le pari placé
     const embed = new EmbedBuilder()

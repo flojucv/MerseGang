@@ -1,18 +1,23 @@
+const logger = require("../../../function/logger");
 const { EmbedBuilder, ButtonBuilder, ButtonStyle, ActionRowBuilder, ApplicationCommandOptionType } = require('discord.js');
 const { getMerseCoins, addMerseCoins, addStats, mersecoinsEmoji } = require('../../../function/merseCoinsFunction');
 const ms = require('ms');
 
-// Symboles de la machine à sous avec leurs valeurs et emojis
+// Symboles de la machine à sous et gains (montant crédité = mise × multiplicateur, mise comprise)
+// Redistribution moyenne ≈ 95,6 % (hors multiplicateur de grade)
 const SLOT_SYMBOLS = {
-    '🍒': { value: 1, name: 'Cerise' },
-    '🍋': { value: 2, name: 'Citron' },
-    '🍊': { value: 3, name: 'Orange' },
-    '🍇': { value: 4, name: 'Raisin' },
-    '🔔': { value: 5, name: 'Cloche' },
-    '⭐': { value: 8, name: 'Étoile' },
-    '💎': { value: 15, name: 'Diamant' },
-    '🎰': { value: 25, name: 'Jackpot' }
+    '🍒': { name: 'Cerise',  pair: 0.5, triple: 5 },
+    '🍋': { name: 'Citron',  pair: 1,   triple: 8 },
+    '🍊': { name: 'Orange',  pair: 1.5, triple: 15 },
+    '🍇': { name: 'Raisin',  pair: 2,   triple: 25 },
+    '🔔': { name: 'Cloche',  pair: 3,   triple: 50 },
+    '⭐': { name: 'Étoile',  pair: 5,   triple: 100 },
+    '💎': { name: 'Diamant', pair: 8,   triple: 250 },
+    '🎰': { name: 'Jackpot', pair: 15,  triple: 1000 }
 };
+
+// Emoji animé du rouleau qui tourne (emoji de l'application)
+const SPIN_EMOJI = '<a:slot_spin:1577771111674814695>';
 
 // Probabilités de chaque symbole (plus le nombre est élevé, plus c'est probable)
 const SYMBOL_WEIGHTS = {
@@ -30,29 +35,17 @@ module.exports.runSlash = async (client, interaction) => {
     const userId = interaction.user.id;
     const bet = interaction.options.getInteger('mise');
 
+    // Initialiser client.activeGamesSlots s'il n'existe pas
+    if (!client.activeGamesSlots) {
+        client.activeGamesSlots = new Map();
+    }
+
     // Vérifier si l'utilisateur a déjà une partie en cours
-    if (client.activeGamesSlots && client.activeGamesSlots.has(userId)) {
+    if (client.activeGamesSlots.has(userId)) {
         return interaction.reply({
             content: '❌| Vous avez déjà une machine à sous en cours!',
             ephemeral: true
         });
-    }
-
-    // Vérifier si l'utilisateur a assez d'argent
-    const userMoney = await getMerseCoins(userId);
-    if (userMoney < bet) {
-        return interaction.reply({
-            content: `❌| Vous n'avez pas assez d'argent. Solde actuel: ${userMoney} ${mersecoinsEmoji}`,
-            ephemeral: true
-        });
-    }
-
-    // Déduire la mise du solde de l'utilisateur
-    await addMerseCoins(userId, -bet, false, 'discord');
-
-    // Initialiser le client.activeGamesSlots s'il n'existe pas
-    if (!client.activeGamesSlots) {
-        client.activeGamesSlots = new Map();
     }
 
     // Initialiser une nouvelle partie
@@ -67,11 +60,91 @@ module.exports.runSlash = async (client, interaction) => {
         spinCount: 0
     };
 
-    // Enregistrer la partie
+    // Réserver la place TOUT DE SUITE (avant tout await) : un 2e /slots lancé
+    // en même temps tombera sur "partie déjà en cours" au lieu de passer.
     client.activeGamesSlots.set(userId, game);
 
+    try {
+        // Vérifier si l'utilisateur a assez d'argent
+        const userMoney = await getMerseCoins(userId);
+        if (userMoney < bet) {
+            client.activeGamesSlots.delete(userId);
+            return interaction.reply({
+                content: `❌| Vous n'avez pas assez d'argent. Solde actuel: ${userMoney} ${mersecoinsEmoji}`,
+                ephemeral: true
+            });
+        }
+
+        // Déduire la mise du solde de l'utilisateur
+        await addMerseCoins(userId, -bet, false, 'discord');
+    } catch (error) {
+        client.activeGamesSlots.delete(userId);
+        logger.error("Erreur au lancement de slots:", error);
+        return;
+    }
+
     // Afficher l'état initial de la machine à sous
-    await displaySlotMachine(client, interaction, game, userId);
+    try {
+        game.interactionMessage = await displaySlotMachine(client, interaction, game, userId);
+    } catch (error) {
+        // Le message n'a pas pu être envoyé : on libère la place et on rembourse
+        client.activeGamesSlots.delete(userId);
+        await addMerseCoins(userId, bet, false, 'discord');
+        logger.error("Erreur à l'affichage de slots:", error);
+        return;
+    }
+
+    // Créer le collecteur UNE SEULE FOIS pour toute la partie
+    const collector = game.interactionMessage.createMessageComponentCollector({
+        filter: i => ['spin', 'quit_slots', 'play_again'].includes(i.customId) && i.user.id === userId,
+        time: ms('10m')
+    });
+    game.collector = collector;
+
+    collector.on('collect', async i => {
+        // Si un tirage est déjà en cours, on ignore le clic
+        if (game.busy) return i.deferUpdate().catch(() => { });
+        game.busy = true;
+
+        try {
+            await i.deferUpdate();
+
+            switch (i.customId) {
+                case 'spin':
+                    if (!game.gameEnded) await handleSpin(client, interaction, userId, game);
+                    break;
+                case 'quit_slots':
+                    await handleQuit(client, interaction, userId, game);
+                    break;
+                case 'play_again':
+                    if (game.gameEnded) await handlePlayAgain(client, interaction, userId, game);
+                    break;
+            }
+        } catch (error) {
+            logger.error("Erreur lors du traitement de l'action slots:", error);
+        } finally {
+            game.busy = false;
+        }
+    });
+
+    collector.on('end', async (collected, reason) => {
+        // La partie a déjà été fermée (bouton Quitter ou debug)
+        if (client.activeGamesSlots.get(userId) !== game) return;
+
+        client.activeGamesSlots.delete(userId);
+
+        if (reason === 'time') {
+            // On rembourse si la mise n'a pas été jouée
+            if (!game.gameEnded) {
+                await addMerseCoins(userId, game.bet, false, 'discord');
+            }
+            const timeoutEmbed = new EmbedBuilder()
+                .setTitle('⏰ Temps écoulé!')
+                .setColor('#FF0000')
+                .setDescription('Vous avez pris trop de temps. La machine à sous s\'est arrêtée.');
+            await interaction.editReply({ embeds: [timeoutEmbed], components: [] }).catch(() => { });
+        }
+    });
 };
 
 // Créer un symbole aléatoire basé sur les poids
@@ -79,61 +152,46 @@ function getRandomSymbol() {
     const symbols = Object.keys(SYMBOL_WEIGHTS);
     const weights = Object.values(SYMBOL_WEIGHTS);
     const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
-    
+
     let random = Math.random() * totalWeight;
-    
+
     for (let i = 0; i < symbols.length; i++) {
         random -= weights[i];
         if (random <= 0) {
             return symbols[i];
         }
     }
-    
+
     return symbols[0]; // Fallback
 }
 
 // Calculer les gains basés sur les symboles
 function calculateWinnings(reels, bet) {
     const [reel1, reel2, reel3] = reels;
-    
-    // Jackpot - 3 symboles jackpot
-    if (reel1 === '🎰' && reel2 === '🎰' && reel3 === '🎰') {
-        return {
-            amount: bet * 100,
-            type: 'MEGA JACKPOT',
-            description: '🎰🎰🎰 MEGA JACKPOT! 100x votre mise!'
-        };
-    }
-    
+
     // Triple - 3 symboles identiques
     if (reel1 === reel2 && reel2 === reel3) {
-        const multiplier = SLOT_SYMBOLS[reel1].value * 3;
+        const { name, triple } = SLOT_SYMBOLS[reel1];
         return {
-            amount: bet * multiplier,
-            type: 'TRIPLE',
-            description: `${reel1}${reel1}${reel1} Triple ${SLOT_SYMBOLS[reel1].name}! ${multiplier}x votre mise!`
+            amount: Math.floor(bet * triple),
+            type: reel1 === '🎰' ? 'MEGA JACKPOT' : 'TRIPLE',
+            description: reel1 === '🎰'
+                ? `🎰🎰🎰 MEGA JACKPOT! x${triple} votre mise!`
+                : `${reel1}${reel1}${reel1} Triple ${name}! x${triple} votre mise!`
         };
     }
-    
+
     // Double - 2 symboles identiques
     if (reel1 === reel2 || reel2 === reel3 || reel1 === reel3) {
-        let symbol, multiplier;
-        if (reel1 === reel2) {
-            symbol = reel1;
-        } else if (reel2 === reel3) {
-            symbol = reel2;
-        } else {
-            symbol = reel1;
-        }
-        
-        multiplier = SLOT_SYMBOLS[symbol].value;
+        const symbol = (reel1 === reel2 || reel1 === reel3) ? reel1 : reel2;
+        const { name, pair } = SLOT_SYMBOLS[symbol];
         return {
-            amount: bet * multiplier,
+            amount: Math.floor(bet * pair),
             type: 'DOUBLE',
-            description: `Double ${SLOT_SYMBOLS[symbol].name}! ${multiplier}x votre mise!`
+            description: `${symbol}${symbol} Double ${name}! x${pair} votre mise!`
         };
     }
-    
+
     // Aucun gain
     return {
         amount: 0,
@@ -145,7 +203,7 @@ function calculateWinnings(reels, bet) {
 // Afficher l'état de la machine à sous
 async function displaySlotMachine(client, interaction, game, userId) {
     const money = await getMerseCoins(userId);
-    
+
     // Créer l'embed
     const embed = new EmbedBuilder()
         .setTitle('🎰 Machine à Sous')
@@ -176,15 +234,11 @@ async function displaySlotMachine(client, interaction, game, userId) {
 
     // Ajouter les gains possibles
     if (!game.gameEnded) {
-        let payoutInfo = '';
-        payoutInfo += '**💰 Gains possibles:**\n';
-        payoutInfo += `🎰🎰🎰 Mega Jackpot: ${game.bet * 100} coins\n`;
-        payoutInfo += `💎💎💎 Triple Diamant: ${game.bet * 45} coins\n`;
-        payoutInfo += `⭐⭐⭐ Triple Étoile: ${game.bet * 24} coins\n`;
-        payoutInfo += `🔔🔔🔔 Triple Cloche: ${game.bet * 15} coins\n`;
-        payoutInfo += `🍇🍇🍇 Triple Raisin: ${game.bet * 12} coins\n`;
-        payoutInfo += `Et bien plus...`;
-        
+        let payoutInfo = '**Triple** · **Paire**\n';
+        for (const [symbol, { triple, pair }] of Object.entries(SLOT_SYMBOLS).reverse()) {
+            payoutInfo += `${symbol}${symbol}${symbol} ${Math.floor(game.bet * triple)} · ${symbol}${symbol} ${Math.floor(game.bet * pair)}\n`;
+        }
+
         embed.addFields({ name: '📊| Table des gains', value: payoutInfo, inline: false });
     }
 
@@ -221,90 +275,10 @@ async function displaySlotMachine(client, interaction, game, userId) {
     // Envoi initial ou mise à jour du message
     let messageResponse;
     if (interaction.replied || interaction.deferred) {
-        messageResponse = await interaction.editReply({ embeds: [embed], components });
-    } else {
-        messageResponse = await interaction.reply({ embeds: [embed], components, fetchReply: true });
+        return interaction.editReply({ embeds: [embed], components });
     }
 
-    // Stocker la référence au message
-    game.interactionMessage = messageResponse;
-
-    // Créer le collecteur d'interactions
-    if (!game.gameEnded) {
-        const collector = interaction.channel.createMessageComponentCollector({
-            filter: i => ['spin', 'quit_slots', 'play_again'].includes(i.customId) && 
-                        i.user.id === interaction.user.id &&
-                        i.message.id === messageResponse.id,
-            time: ms('10m')
-        });
-
-        game.collector = collector;
-
-        collector.on('collect', async i => {
-            try {
-                const userId = i.user.id;
-                const currentGame = client.activeGamesSlots.get(userId);
-
-                if (!currentGame) {
-                    await i.reply({ content: '❌ Cette partie n\'existe plus.', ephemeral: true });
-                    collector.stop();
-                    return;
-                }
-
-                try {
-                    await i.deferUpdate();
-                } catch (err) {
-                    try {
-                        await i.reply({ content: "Traitement en cours...", ephemeral: true });
-                    } catch (replyErr) {
-                        return;
-                    }
-                }
-
-                switch (i.customId) {
-                    case 'spin':
-                        await handleSpin(client, interaction, userId, currentGame);
-                        break;
-                    case 'quit_slots':
-                        await handleQuit(client, interaction, userId, currentGame);
-                        break;
-                    case 'play_again':
-                        await handlePlayAgain(client, interaction, userId, currentGame);
-                        break;
-                }
-
-                if (currentGame.gameEnded && i.customId !== 'play_again') {
-                    collector.stop();
-                }
-            } catch (error) {
-                console.error("Erreur lors du traitement de l'action slots:", error);
-            }
-        });
-
-        collector.on('end', async (collected, reason) => {
-            try {
-                const currentGame = client.activeGamesSlots.get(interaction.user.id);
-                if (currentGame && !currentGame.gameEnded && reason === 'time') {
-                    // Temps écoulé
-                    client.activeGamesSlots.delete(interaction.user.id);
-                    
-                    const timeoutEmbed = new EmbedBuilder()
-                        .setTitle('⏰ Temps écoulé!')
-                        .setColor('#FF0000')
-                        .setDescription('Vous avez pris trop de temps. La machine à sous s\'est arrêtée.');
-                    
-                    addMerseCoins(interaction.user.id, currentGame.bet, false, 'discord');
-                    try {
-                        await interaction.editReply({ embeds: [timeoutEmbed], components: [] });
-                    } catch (err) {
-                        console.error("Erreur lors de l'édition du message timeout:", err);
-                    }
-                }
-            } catch (error) {
-                console.error("Erreur lors de la fin du collecteur slots:", error);
-            }
-        });
-    }
+    return interaction.reply({ embeds: [embed], components, fetchReply: true })
 }
 
 // Gérer l'action de quitter
@@ -329,7 +303,7 @@ async function handleQuit(client, interaction, userId, game) {
         await interaction.editReply({ embeds: [embed], components: [] });
 
     } catch (error) {
-        console.error("Erreur dans handleQuit:", error);
+        logger.error("Erreur dans handleQuit:", error);
     }
 }
 
@@ -339,54 +313,26 @@ async function handleSpin(client, interaction, userId, game) {
         game.spinning = true;
         game.spinCount++;
 
-        // Nombre de frames d'animation
-        const spinDuration = 2000; // 2 secondes
-        const frameCount = 10;
-        const frameDelay = spinDuration / frameCount;
+        // Tirer le résultat final dès le départ
+        game.finalReels = [getRandomSymbol(), getRandomSymbol(), getRandomSymbol()];
 
-        // Animation de rotation progressive
-        for (let i = 0; i < frameCount; i++) {
-            // Générer des symboles aléatoires intermédiaires
-            game.reels = [
-                getRandomSymbol(),
-                getRandomSymbol(),
-                getRandomSymbol()
-            ];
-            
-            // Ralentir progressivement
-            const currentDelay = frameDelay * (1 + (i / frameCount));
-            await displaySlotMachine(client, interaction, game, userId);
-            await new Promise(resolve => setTimeout(resolve, currentDelay));
-        }
-
-        // Dernière rotation avant résultat final
-        for (let j = 0; j < 3; j++) {
-            game.reels = game.reels.map((_, index) => 
-                index === j ? getRandomSymbol() : game.reels[index]
-            );
-            await displaySlotMachine(client, interaction, game, userId);
-            await new Promise(resolve => setTimeout(resolve, 150));
-        }
-
-        // Générer les résultats finaux
-        game.finalReels = [
-            getRandomSymbol(),
-            getRandomSymbol(),
-            getRandomSymbol()
-        ];
-
-        // Animation de révélation finale
-        const finalRevealDelay = 500;
-        game.reels = game.finalReels;
+        // Les 3 rouleaux tournent (emoji animé : l'animation est gérée par Discord, 0 requête)
+        game.reels = [SPIN_EMOJI, SPIN_EMOJI, SPIN_EMOJI];
         await displaySlotMachine(client, interaction, game, userId);
-        await new Promise(resolve => setTimeout(resolve, finalRevealDelay));
+
+        // Arrêt des rouleaux un par un (1 édition / 1,2 s pour rester sous la limite Discord)
+        for (let r = 0; r < 3; r++) {
+            await new Promise(resolve => setTimeout(resolve, 1200));
+            game.reels[r] = game.finalReels[r];
+            if (r < 2) await displaySlotMachine(client, interaction, game, userId);
+        }
 
         game.spinning = false;
         game.gameEnded = true;
 
         // Calculer les gains
         const result = calculateWinnings(game.finalReels, game.bet);
-        
+
         if (result.amount > 0) {
             await addMerseCoins(userId, result.amount, true, 'discord');
             await addStats('slots', game.bet, userId, 'win');
@@ -398,7 +344,8 @@ async function handleSpin(client, interaction, userId, game) {
         await displaySlotMachine(client, interaction, game, userId);
 
     } catch (error) {
-        console.error("Erreur dans handleSpin:", error);
+        game.spinning = false;
+        logger.error("Erreur dans handleSpin:", error);
     }
 }
 
@@ -429,7 +376,7 @@ async function handlePlayAgain(client, interaction, userId, game) {
         await displaySlotMachine(client, interaction, game, userId);
 
     } catch (error) {
-        console.error("Erreur dans handlePlayAgain:", error);
+        logger.error("Erreur dans handlePlayAgain:", error);
     }
 }
 
